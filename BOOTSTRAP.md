@@ -1,4 +1,4 @@
-# BOOTSTRAP.md — 将 StationKeeperWorkflow 接入目标项目
+# BOOTSTRAP.md — 将 AiAgentWorkflow（守站人工作流）接入目标项目
 
 > 把本文件连同你的目标项目路径交给任意 AI Agent，即可自动完成「守站人工作流」落地与首次机器门禁自检。
 
@@ -11,9 +11,19 @@
 
 ## 1. 接入执行步骤（由 AI 执行）
 
+### Step 0：已有文件冲突检查与保护（强制前置）
+
+在写入任何文件前，必须先检查 `TARGET_ROOT` 是否已存在以下任意路径：
+- `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`.cursorrules`、`.cursor/rules/`、`.rules`、`.github/copilot-instructions.md`、`opencode.jsonc`
+- `Docs/`、`.opencode/skills/station-keeper-workflow/`
+
+**冲突处理规则**：
+1. 若目标已存在旧规则、任务卡或交接文档：**严禁静默覆盖**；先列出冲突清单并做本地备份（或确认在 Git 干净提交上操作），再与用户确认采用「合并保留原有条目」还是「备份后替换」。
+2. 若存在无法自动合并的自定义约束冲突，**立即停下来向用户报告**。
+
 ### Step 1：按技术栈选择 Profile 并实例化模板
 
-- 从本框架仓的 `templates/` 复制以下文件到 `TARGET_ROOT`（**不得破坏目标项目已有源码**）：
+- 在完成 Step 0 冲突检查后，从本框架仓复制以下文件到 `TARGET_ROOT`：
   - `templates/AGENTS.md` → `TARGET_ROOT/AGENTS.md`
   - `templates/opencode.jsonc` → `TARGET_ROOT/opencode.jsonc`（若宿主使用 OpenCode）
   - `templates/pointers/CLAUDE.md` → `TARGET_ROOT/CLAUDE.md`
@@ -22,9 +32,9 @@
   - `templates/pointers/000-global-constraints.mdc` → `TARGET_ROOT/.cursor/rules/000-global-constraints.mdc`
   - `templates/pointers/.rules` → `TARGET_ROOT/.rules`
   - `templates/pointers/copilot-instructions.md` → `TARGET_ROOT/.github/copilot-instructions.md`
-  - `templates/Docs/**` → `TARGET_ROOT/Docs/**`
-  - `skills/station-keeper-workflow/SKILL.md` → `TARGET_ROOT/.opencode/skills/station-keeper-workflow/SKILL.md`（若需支持 Codex 项目自动发现，可同时镜像或链接到 `.agents/skills/station-keeper-workflow/SKILL.md`）
-- 若选择了 `profiles/<stack>/`（如 `profiles/unity-2022/profile.json`），按其中的目录保护规则、G0 编译命令与驾驶锁约定替换模板中的 `{{...}}` 占位符。
+  - `templates/Docs/**` → `TARGET_ROOT/Docs/**`（含 `Docs/Current/task-board.md` 中的 `BOOTSTRAP-001` 任务卡）
+  - **完整复制 Skill 目录（含许可溯源）**：`skills/station-keeper-workflow/`（含 `SKILL.md` 与 `NOTICE`） → `TARGET_ROOT/.opencode/skills/station-keeper-workflow/`（若需支持 Codex 项目自动发现，可同时复制到 `.agents/skills/station-keeper-workflow/`）。
+- 若选择了 `profiles/<stack>/`（如 `profiles/unity-2022/profile.json`），将其中的引擎缓存目录（`Library/`、`Temp/`、`obj/`、`Logs/`、`UserSettings/`）、G0 编译命令与驾驶锁约定写入 `AGENTS.md`、`opencode.jsonc` 和 `Docs/Architecture/project-conventions.md`（不改变 `Docs/` 标准文件名）。
 - **未确定的技术栈字段一律写 `#待确认`**，不得编造。
 
 ### Step 2：检查本地 `.gitignore` 兼容性
@@ -35,7 +45,7 @@
 ### Step 3：固化初始基线并跑通门禁
 
 1. 若 `TARGET_ROOT` 是 Git 仓库，建议先提交工作流初始基线（**未提交的工作流文件不得作为回滚锚点**）。
-2. 使用本框架仓的校验脚本对目标项目跑通首次校验，并将结果落盘到 `TARGET_ROOT/Docs/Current/evidence/bootstrap/verify.json`：
+2. 使用本框架仓的校验脚本对目标项目跑通首次校验，并将结果落盘到 `TARGET_ROOT/Docs/Current/evidence/bootstrap/verify.json`（与 `Docs/Current/task-board.md` 中的 `BOOTSTRAP-001` 对应）：
 
 ```bash
 python <FRAMEWORK_ROOT>/tools/verify_workflow.py \

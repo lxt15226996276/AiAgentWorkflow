@@ -1,6 +1,8 @@
 # Unity 2022 Profile
 
-适用于 Unity `2022.x` + C# + uGUI 项目（含兼容中文命名习惯的活文档映射，例如 `NewLastWar`）。
+适用于通过 `BOOTSTRAP.md` 接入的全新 Unity `2022.x` + C# + uGUI 项目（与 `templates/` 标准文件名完全一致，开箱通过校验）。
+
+> 若项目采用自定义或中文命名的 `Docs/` 文件（例如 `任务清单.md`），请在项目本地维护自己的 `workflow.profile.json` 覆盖 `required_files` 与 `task_board_file`，勿直接修改通用 Profile。
 
 ## 注入内容
 
