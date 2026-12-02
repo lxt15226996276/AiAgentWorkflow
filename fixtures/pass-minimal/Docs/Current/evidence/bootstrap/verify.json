@@ -1,0 +1,14 @@
+{
+  "task_id": "BOOTSTRAP-001",
+  "timestamp": "2026-12-02T11:10:00+08:00",
+  "evidence_level": "E2",
+  "exit_code": 0,
+  "commands": [
+    {
+      "command": "python tools/verify_workflow.py --root fixtures/pass-minimal",
+      "cwd": "fixtures/pass-minimal",
+      "timestamp": "2026-12-02T11:10:00+08:00",
+      "exit_code": 0
+    }
+  ]
+}

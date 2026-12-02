@@ -1,0 +1,45 @@
+{
+  "name": "unity-2022",
+  "description": "Unity 2022.x + C# + uGUI profile for StationKeeperWorkflow",
+  "required_files": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    ".cursorrules",
+    ".rules",
+    ".cursor/rules/000-global-constraints.mdc",
+    ".github/copilot-instructions.md",
+    "opencode.jsonc",
+    ".opencode/skills/station-keeper-workflow/SKILL.md",
+    "Docs/README.md",
+    "Docs/Architecture/00-守站人-体系.md",
+    "Docs/Architecture/项目约定.md",
+    "Docs/Current/project-fingerprint.md",
+    "Docs/Current/session-active.md",
+    "Docs/Current/任务清单.md",
+    "Docs/Current/坑清单-2026-12.md",
+    "Docs/Current/evidence/README.md"
+  ],
+  "task_board_file": "Docs/Current/任务清单.md",
+  "skill_md": ".opencode/skills/station-keeper-workflow/SKILL.md",
+  "review_doc_exclude_after_marker": {
+    "Docs/Plans/2026-12-02-守站人V2评审与整改.md": "# 附录 A"
+  },
+  "permission_fixtures": [
+    ["edit", "Library/a", "deny"],
+    ["edit", "library/a", "deny"],
+    ["edit", "Library\\a", "deny"],
+    ["edit", "nested/Library/a", "deny"],
+    ["edit", "Temp/a", "deny"],
+    ["edit", "obj/a", "deny"],
+    ["edit", "Logs/a", "deny"],
+    ["edit", "UserSettings/a", "deny"],
+    ["edit", "Assets/Scripts/A.cs", null],
+    ["edit", "Docs/Current/session-active.md", null],
+    ["shell", "git clean -fd", "deny"],
+    ["shell", "git push", "ask"],
+    ["shell", "git push origin main", "ask"],
+    ["shell", "git reset --hard", "ask"],
+    ["shell", "git checkout -- .", "ask"]
+  ]
+}

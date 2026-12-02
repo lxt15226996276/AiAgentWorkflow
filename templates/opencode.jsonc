@@ -1,0 +1,34 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // 新会话默认使用守站人角色；默认模型跟随用户全局配置，不在此硬编码。
+  "default_agent": "station-keeper",
+
+  "agents": {
+    "station-keeper": {
+      "description": "守站人：先验身份、读档、定界、留证、交接的常驻 Agent",
+      "mode": "primary",
+      "color": "#d97706"
+    }
+  },
+
+  // 全局护栏（OpenCode V2 整值通配：根目录与嵌套目录均须显式覆盖；接入具体技术栈时按 profiles/* 增补缓存目录）。
+  // 注：本配置为项目片段级行为约束，不等于操作系统级强隔离。
+  "permissions": [
+    { "action": "edit", "resource": ".git/*", "effect": "deny" },
+    { "action": "edit", "resource": "*/.git/*", "effect": "deny" },
+    { "action": "edit", "resource": "dist/*", "effect": "deny" },
+    { "action": "edit", "resource": "*/dist/*", "effect": "deny" },
+    { "action": "edit", "resource": "build/*", "effect": "deny" },
+    { "action": "edit", "resource": "*/build/*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agents/*", "effect": "ask" },
+    { "action": "shell", "resource": "git clean *", "effect": "deny" },
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "shell", "resource": "git reset *", "effect": "ask" },
+    { "action": "shell", "resource": "git checkout *", "effect": "ask" },
+    { "action": "shell", "resource": "git restore *", "effect": "ask" },
+    { "action": "shell", "resource": "rm *", "effect": "ask" },
+    { "action": "shell", "resource": "del *", "effect": "ask" },
+    { "action": "shell", "resource": "Remove-Item *", "effect": "ask" }
+  ]
+}

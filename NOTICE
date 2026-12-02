@@ -1,0 +1,17 @@
+# NOTICE & Upstream Attributions
+
+本仓库（StationKeeperWorkflow）的原始理念与操作手册融合并改写了以下开源项目的公开方法论与工程实践。所有内容均已结合「守站人（Station Keeper）」六层约束、三闭环、证据 E0–E4 与门禁 G0–G5 体系重写，非上游仓库直接镜像；以下列明来源与许可证供再分发核查。
+
+## 1. 方法论与 Skill 灵感来源
+
+| 上游项目 | 借鉴模块 / 理念 | 改写与扩展内容 | 上游许可证（2026-12-02 核查） |
+|---|---|---|---|
+| `obra/superpowers` (https://github.com/obra/superpowers) | `verification-before-completion`、`systematic-debugging` | 保留“无新鲜证据不宣称完成”“无根因不修复”“4 阶段排障”“7 条红旗”“3 次失败怀疑架构”核心纪律；扩展为 G0–G5 门禁、E0–E4 证据分级、动态证据作废与四态分离 | MIT (https://github.com/obra/superpowers/blob/main/LICENSE) |
+| `mattpocock/skills` (https://github.com/mattpocock/skills) | `grill-me`、`handoff` | 保留“逐分支审问”“先查源码再问人”“引用不粘贴”“脱敏交接”思路；将临时目录交接改写为仓库内受版本控制的 `Docs/Current/session-active.md` 六项契约与防膨胀归档规则 | MIT (https://github.com/mattpocock/skills/blob/main/LICENSE) |
+
+## 2. 产品化结构参考
+
+| 参考项目 | 启发点 | 本仓库实现差异 |
+|---|---|---|
+| `MGameBox/MiniAiWorkflow` (https://github.com/MGameBox/MiniAiWorkflow) | S/M/L 任务分级、项目指纹防串台、独立 `Docs/` 归档分层、单文件 `BOOTSTRAP` 接入体验 | 本仓库未使用其代码或文档原文，全部模板、门禁脚本、校验夹具与操作手册均按守站人体系独立设计并从零实现 |
+| `anomalyco/opencode` (https://github.com/anomalyco/opencode) | `v2.4.2` `wildcard.ts` 路径通配语义 | `tools/verify_workflow.py` 中对 `opencode.jsonc` 权限回归采用了基于其公开规则的 Python 路径子集近似实现，用于回归检测 |
