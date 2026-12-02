@@ -6,8 +6,13 @@
 
 1. `TARGET_ROOT`：目标项目根目录（**禁止在外层壳目录或只读参考目录写入**）。
 2. `PROJECT_NAME` / `PROJECT_ID`：项目名与稳定小写标识（例如 `my-game-unity2022`）。
-3. `TECH_STACK` 与 `PROFILE`：语言/引擎技术栈（如通用项目，或 `profiles/unity-2022/profile.json`）。
-4. `IS_GIT_REPO`：目标目录是否已是 Git 仓库；若非 Git 仓库，大改前必须先提示备份。
+3. `MODE`：项目形态模式（见 `modes/README.md`）：
+   - `learning`：学习/手敲练习型（极简入口 + 进度表 + 防漂移，推荐搭配 `profiles/learning-minimal/profile.json`）
+   - `prototype`：从 0 到 1 原型孵化型（含 `Docs/Design/` + 试玩冒烟验证）
+   - `replicate`：双仓复刻/深度学习全链路型（只读蓝图仓保护 + 切片门禁）
+   - `brownfield`：中大型存量项目持续迭代型（可选 `project-wiki-forge` 建/校 `Docs/wiki/` + 专项约束包 + 防漏档钩子）
+4. `TECH_STACK` 与 `PROFILE`：技术栈适配包（`generic`、`profiles/unity-2022/profile.json`、`profiles/web-minigame/profile.json`、`profiles/learning-minimal/profile.json`）。
+5. `IS_GIT_REPO`：目标目录是否已是 Git 仓库；若非 Git 仓库，大改前必须先提示备份。
 
 ## 1. 接入执行步骤（由 AI 执行）
 
@@ -35,6 +40,9 @@
   - `templates/Docs/**` → `TARGET_ROOT/Docs/**`（含 `Docs/Current/task-board.md` 中的 `BOOTSTRAP-001` 任务卡）
   - **完整复制 Skill 目录（含许可溯源）**：`skills/station-keeper-workflow/`（含 `SKILL.md` 与 `NOTICE`） → `TARGET_ROOT/.opencode/skills/station-keeper-workflow/`（若需支持 Codex 项目自动发现，可同时复制到 `.agents/skills/station-keeper-workflow/`）。
 - 若选择了 `profiles/<stack>/`（如 `profiles/unity-2022/profile.json`），将其中的引擎缓存目录（`Library/`、`Temp/`、`obj/`、`Logs/`、`UserSettings/`）、G0 编译命令与驾驶锁约定写入 `AGENTS.md`、`opencode.jsonc` 和 `Docs/Architecture/project-conventions.md`（不改变 `Docs/` 标准文件名）。
+- 在 `TARGET_ROOT/workflow.profile.json` 落盘接入账本（记录 `"framework": "AiAgentWorkflow"`、`"framework_version": "0.2.0"`、`"mode"`、`"stack_profile"`、`required_files`、`watch_paths`、`ledger_files`），作为后续校验与平滑升级的唯一依据。
+- 若 `MODE == learning` 且选用 `profiles/learning-minimal/profile.json`：只需实例化极简骨架（`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`workflow.profile.json`、`Docs/Current/project-fingerprint.md`、`Docs/Current/session-active.md` 及课程进度表），不强行塞入重型架构目录。
+- 若 `MODE == brownfield`（存量老项目）且缺少代码知识库：推荐在接入完成后按需调用跨项目 Wiki 技能（如 `project-wiki-forge`）在 `Docs/wiki/` 生成 Obsidian 双链知识库与事实校正页。
 - **未确定的技术栈字段一律写 `#待确认`**，不得编造。
 
 ### Step 2：检查本地 `.gitignore` 兼容性

@@ -1,0 +1,23 @@
+{
+  "name": "learning-minimal",
+  "description": "Minimal learning/practice profile: cross-client entry pointers + progress/session ledger + fingerprint (zero heavy overhead)",
+  "required_files": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "workflow.profile.json",
+    "Docs/Current/project-fingerprint.md",
+    "Docs/Current/session-active.md"
+  ],
+  "task_board_file": "Docs/Current/session-active.md",
+  "watch_paths": [
+    "Assets",
+    "src",
+    "Docs/Current"
+  ],
+  "ledger_files": [
+    "Docs/Current/session-active.md"
+  ],
+  "review_doc_exclude_after_marker": {},
+  "permission_fixtures": []
+}

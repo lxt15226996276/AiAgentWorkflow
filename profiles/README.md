@@ -1,7 +1,10 @@
-# 技术栈适配层（Profiles）
+# 技术栈适配包（Profiles）
 
-`profiles/` 用于存放特定引擎、语言或工具链的专属约定，保证核心 `templates/` 与 `skills/` 保持 100% 通用、零业务污染。
+> 框架核心（`templates/`、`modes/`、`constraints/`、`skills/`）坚持**零业务、零特定引擎假设**；所有引擎/语言相关细节均沉在 `profiles/` 中按需注入。
 
-## 现有 Profiles
-
-- [unity-2022](unity-2022/README.md) — Unity 2022.x / C# / uGUI 项目适配包
+| Profile | 适用技术栈 | 说明 |
+|---|---|---|
+| `generic`（内置默认） | 通用项目 / 任意语言 / 文档仓 | `tools/verify_workflow.py` 默认配置 |
+| [`unity-2022`](unity-2022/README.md) | Unity 2022.x + C# + uGUI | Unity 缓存目录护栏、G0 编译命令、并发驱动锁（`UnityDriveLock`） |
+| [`web-minigame`](web-minigame/README.md) | H5 / Canvas 2D / 微信小游戏 | Node 冒烟 + 本地静态服务浏览器实测 + 微信开发者工具边界 |
+| [`learning-minimal`](learning-minimal/README.md) | 个人学习 / 跟课手敲仓 | 极简跨客户端入口 + 进度防漂移，无重型架构负担 |
