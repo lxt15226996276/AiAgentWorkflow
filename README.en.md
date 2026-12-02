@@ -62,8 +62,9 @@ Using multiple AI coding agents on a real codebase quickly hits four recurring f
 ```text
 AiAgentWorkflow/
 ├── README.md / README.en.md          # Documentation (ZH / EN)
-├── VERSION                           # Semantic version (0.3.0)
+├── VERSION / pyproject.toml          # Semantic version (0.3.0) & optional `aaw` CLI install
 ├── LICENSE / NOTICE / CHANGELOG.md / CONTRIBUTING.md
+├── .github/workflows/ci.yml          # GitHub Actions CI (Ubuntu + Windows)
 ├── docs/
 │   ├── bootstrap.md                  # Step-by-step adoption guide (human & AI)
 │   └── concepts.md                   # Glossary: 6 layers, 3 loops, S/M/L, G0–G5, E0–E4
@@ -76,6 +77,7 @@ AiAgentWorkflow/
 ├── packages/
 │   └── wiki-framework/               # Standalone adaptive Wiki profiler & auditor
 ├── tools/
+│   ├── cli.py                        # Unified `aaw` CLI (`init` / `verify` / `ledger` / `wiki-*`)
 │   ├── init_project.py               # Safe project initializer
 │   ├── verify_workflow.py            # Machine gate & self-test runner
 │   └── session_ledger_check.py       # Session start/end ledger drift checker
@@ -93,6 +95,10 @@ AiAgentWorkflow/
 git clone https://github.com/lxt15226996276/AiAgentWorkflow.git
 cd AiAgentWorkflow
 python tools/verify_workflow.py --selftest
+
+# Optional: install the zero-dependency `aaw` CLI globally
+pip install -e .
+aaw verify --selftest
 ```
 
 ### 2. Initialize a target project

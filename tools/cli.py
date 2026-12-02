@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""AiAgentWorkflow 统一 CLI 入口（`aaw` / `python -m tools.cli`）。
+
+用法：
+  aaw init   [init_project.py 参数...]
+  aaw verify [verify_workflow.py 参数...]
+  aaw ledger [session_ledger_check.py 参数...]
+  aaw wiki-profile [project_profiler.py 参数...]
+  aaw wiki-audit   [wiki_audit.py 参数...]
+  aaw --version
+"""
+
+from __future__ import annotations
+
+import pathlib
+import subprocess
+import sys
+
+FRAMEWORK_ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+COMMANDS: dict[str, tuple[str, str]] = {
+    "init": ("tools/init_project.py", "初始化目标项目工作流骨架（含冲突保护）"),
+    "verify": ("tools/verify_workflow.py", "运行机器门禁校验、模板泄漏扫描或 --selftest"),
+    "ledger": ("tools/session_ledger_check.py", "运行会话首尾防漏档检查器"),
+    "wiki-profile": ("packages/wiki-framework/tools/project_profiler.py", "只读探测目标项目画像并推荐 Wiki 档位"),
+    "wiki-audit": ("packages/wiki-framework/tools/wiki_audit.py", "审计目标项目 Docs/wiki/ 结构、死链与源码行号"),
+}
+
+
+def read_version() -> str:
+    vf = FRAMEWORK_ROOT / "VERSION"
+    return vf.read_text(encoding="utf-8").strip() if vf.exists() else "0.0.0"
+
+
+def print_help() -> None:
+    print(f"AiAgentWorkflow CLI (aaw) v{read_version()}\n")
+    print("用法: aaw <subcommand> [args...]\n")
+    print("子命令:")
+    for name, (_, desc) in COMMANDS.items():
+        print(f"  {name:<14} {desc}")
+    print("\n示例:")
+    print("  aaw verify --selftest")
+    print("  aaw init --target /path/to/project --name MyApp --profile generic --dry-run")
+    print("  aaw ledger --root /path/to/project --start")
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help"):
+        print_help()
+        return 0
+    if args[0] in ("-V", "--version"):
+        print(f"AiAgentWorkflow {read_version()}")
+        return 0
+
+    cmd, rest = args[0], args[1:]
+    if cmd not in COMMANDS:
+        print(f"[aaw] 未知子命令: {cmd!r}。运行 `aaw --help` 查看可用子命令。", file=sys.stderr)
+        return 2
+
+    script_rel, _ = COMMANDS[cmd]
+    script_path = FRAMEWORK_ROOT / script_rel
+    if not script_path.exists():
+        print(f"[aaw] 找不到脚本: {script_path}", file=sys.stderr)
+        return 1
+
+    proc = subprocess.run([sys.executable, str(script_path), *rest])
+    return int(proc.returncode)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

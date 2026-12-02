@@ -66,10 +66,12 @@ AiAgentWorkflow/
 ├── README.md                          # 本说明（中文）
 ├── README.en.md                       # 英文说明
 ├── VERSION                            # 当前语义化版本号（0.3.0）
+├── pyproject.toml                     # 可选安装为全局 `aaw` CLI（零第三方依赖）
 ├── LICENSE                            # MIT License
 ├── NOTICE                             # 上游开源方法论溯源
 ├── CHANGELOG.md                       # 版本演进与迁移说明
 ├── CONTRIBUTING.md                    # 多项目实战反哺母本协议
+├── .github/workflows/ci.yml           # GitHub Actions 自动门禁（Ubuntu + Windows）
 │
 ├── docs/                              # 给人读的使用与概念文档
 │   ├── bootstrap.md                   # 详细接入指南（AI 可直接按步执行）
@@ -94,6 +96,7 @@ AiAgentWorkflow/
 │   └── wiki-framework/                # 自适应项目 Wiki 子框架（画像探测 + 分层模型 + 审计器）
 │
 ├── tools/                             # 通用 CLI 工具与机器门禁
+│   ├── cli.py                         # 统一 CLI 入口（`aaw init / verify / ledger / wiki-*`）
 │   ├── init_project.py                # 一键初始化器（含冲突保护与占位符渲染）
 │   ├── verify_workflow.py             # 通用机器门禁脚本（含 --check-templates 与 --selftest）
 │   └── session_ledger_check.py        # 会话防漏档检查器（支持 Codex / ZCode / Claude hooks）
@@ -145,6 +148,10 @@ YourProject/
 git clone https://github.com/lxt15226996276/AiAgentWorkflow.git
 cd AiAgentWorkflow
 python tools/verify_workflow.py --selftest
+
+# 可选：安装为统一命令行 `aaw`（零第三方依赖），之后可在任意目录运行 aaw init / verify / ledger
+pip install -e .
+aaw verify --selftest
 ```
 
 看到 `[PASS] --selftest: ... ALL PASSED` 即表示本地 Python 环境与框架工具链完全就绪。
