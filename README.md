@@ -2,8 +2,8 @@
 
 > **一套可接入多类型项目、由多项目实战持续反哺演进的多 AI 协作工作流框架**：用**六层约束 + 三闭环 + 证据分级（E0–E4）+ 验收门禁（G0–G5）+ 可机检校验器 + 防漏档钩子**，让每一班不同的 AI（Antigravity、Codex、Claude Code、DeepSeek、OpenCode、Cursor、Zed、Copilot）都能**先核身份、秒读进度、定界开工、留证交班、机器防复发**。
 
-> **当前版本：`v0.2.0`**  
-> **核心飞轮**：同一个唯一母本接入不同项目（学习练手 / 原型孵化 / 双仓复刻 / 存量迭代） → 各项目实战沉淀去业务化反哺回母本（见 [FEEDBACK.md](FEEDBACK.md)） → 补门禁发版并回馈所有项目。
+> **当前版本：`v0.2.1`**  
+> **核心飞轮**：同一个唯一母本接入不同项目（学习练手 / 原型孵化 / 双仓复刻 / 存量迭代） → 老项目自动画像探测并按需生成自适应 Wiki（`wiki-framework/`） → 各项目实战沉淀去业务化反哺回母本（见 [FEEDBACK.md](FEEDBACK.md) 与 [wiki-framework/FEEDBACK.md](wiki-framework/FEEDBACK.md)） → 补门禁发版并回馈所有项目。
 
 ---
 
@@ -39,8 +39,15 @@ AiAgentWorkflow/
 ├── modes/                     # 4 种项目形态模式（learning / prototype / replicate / brownfield）
 ├── constraints/               # 5 个去业务化通用专项约束包（实据/解耦/闭环/会话/临时层）
 ├── skills/
-│   └── station-keeper-workflow/
-│       └── SKILL.md           # 通用操作手册 Skill（接班→分级定界→排障→验证→交接→评审）
+│   ├── station-keeper-workflow/
+│   │   └── SKILL.md           # 通用操作手册 Skill（接班→分级定界→排障→验证→交接→评审）
+│   └── project-wiki-forge/
+│       └── SKILL.md           # 内置通用 Wiki 锻造 Skill（画像探测→自适应生成→门禁审计）
+├── wiki-framework/            # 独立可复用的项目知识库子框架（自适应裁剪 + 审计 + 独立反哺协议）
+│   ├── README.md / FEEDBACK.md
+│   ├── references/            # 通用 13 层职责模型、输出契约、质量门禁
+│   ├── templates/             # 总览 / 单页 / 已核验事实与历史纠正模板
+│   └── tools/                 # project_profiler.py（画像探测）+ wiki_audit.py（结构与行号审计）
 ├── templates/                 # 零业务耦合的通用模板（含 {{PLACEHOLDER}} 占位符）
 ├── profiles/                  # 技术栈适配包（generic / unity-2022 / web-minigame / learning-minimal）
 ├── tools/

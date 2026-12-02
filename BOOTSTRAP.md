@@ -66,6 +66,19 @@ python <FRAMEWORK_ROOT>/tools/verify_workflow.py \
 
 3. 再不带 `--skip-self-json` 全量复跑一次，确认 `exit_code == 0`。
 
+### Step 4：老项目/存量代码自动画像探测与 Wiki 生成（按实况自适应）
+
+接入完成后，对 `TARGET_ROOT` 运行内置画像探测器（只读）：
+
+```bash
+python <FRAMEWORK_ROOT>/wiki-framework/tools/project_profiler.py --root <TARGET_ROOT>
+```
+
+根据探测结果自动决策（绝不盲建空 Wiki）：
+1. **`recommended_wiki_tier == "skip"`**（新建空仓 / `learning` 极简仓）：跳过建 Wiki，待业务模块成型后再渐进沉淀。
+2. **`existing_wiki` 非空**（项目已有 `Docs/wiki/00-总览.md`）：**禁止覆盖**，改为按需运行 `<FRAMEWORK_ROOT>/wiki-framework/tools/wiki_audit.py --wiki-root <TARGET_ROOT>/Docs/wiki --project-root <TARGET_ROOT>` 做增量审计。
+3. **`MODE == brownfield` 或 `recommended_wiki_tier` 为 `light` / `standard` / `full` 且无现有 Wiki**：按内置技能 `skills/project-wiki-forge/SKILL.md` 与 `wiki-framework/` 自动生成自适应档位的 `Docs/wiki/`（含 `00-总览.md` 与 `已核验事实与历史纠正.md`），并以 `wiki_audit.py --strict` 验收。
+
 ## 2. 客户端生效与安装边界说明（务必如实告知用户）
 
 | 客户端 | 项目内入口 | Skill 发现位置 | 备注 |
