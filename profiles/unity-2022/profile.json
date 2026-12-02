@@ -1,6 +1,6 @@
 {
   "name": "unity-2022",
-  "description": "Unity 2022.x + C# + uGUI profile for StationKeeperWorkflow",
+  "description": "Unity 2022.x + C# + uGUI profile for AiAgentWorkflow (matches standard templates/ filenames)",
   "required_files": [
     "AGENTS.md",
     "CLAUDE.md",
@@ -11,20 +11,19 @@
     ".github/copilot-instructions.md",
     "opencode.jsonc",
     ".opencode/skills/station-keeper-workflow/SKILL.md",
+    ".opencode/skills/station-keeper-workflow/NOTICE",
     "Docs/README.md",
-    "Docs/Architecture/00-守站人-体系.md",
-    "Docs/Architecture/项目约定.md",
+    "Docs/Architecture/00-station-keeper-system.md",
+    "Docs/Architecture/project-conventions.md",
     "Docs/Current/project-fingerprint.md",
     "Docs/Current/session-active.md",
-    "Docs/Current/任务清单.md",
-    "Docs/Current/坑清单-2026-12.md",
+    "Docs/Current/task-board.md",
+    "Docs/Current/pitfall-log.md",
     "Docs/Current/evidence/README.md"
   ],
-  "task_board_file": "Docs/Current/任务清单.md",
+  "task_board_file": "Docs/Current/task-board.md",
   "skill_md": ".opencode/skills/station-keeper-workflow/SKILL.md",
-  "review_doc_exclude_after_marker": {
-    "Docs/Plans/2026-12-02-守站人V2评审与整改.md": "# 附录 A"
-  },
+  "review_doc_exclude_after_marker": {},
   "permission_fixtures": [
     ["edit", "Library/a", "deny"],
     ["edit", "library/a", "deny"],

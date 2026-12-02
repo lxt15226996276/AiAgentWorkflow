@@ -38,6 +38,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
         ".github/copilot-instructions.md",
         "opencode.jsonc",
         ".opencode/skills/station-keeper-workflow/SKILL.md",
+        ".opencode/skills/station-keeper-workflow/NOTICE",
         "Docs/README.md",
         "Docs/Architecture/00-station-keeper-system.md",
         "Docs/Architecture/project-conventions.md",
@@ -289,14 +290,14 @@ def verify_repo(
     if perm_failures:
         errors.append(f"opencode.jsonc permission fixture failures: {perm_failures}")
 
-    # 5. evidence 路径与 JSON 结构校验
+    # 5. evidence 路径与 JSON 结构校验（覆盖任务清单引用 + 磁盘上所有 evidence/*/*.json 防漏检）
     task_file = root / profile.get("task_board_file", "Docs/Current/task-board.md")
     ev_missing: list[str] = []
     ev_invalid_json: list[str] = []
     ev_checked: list[str] = []
+    seen: set[str] = set()
     if task_file.exists():
         ev_re = re.compile(r"Docs/Current/evidence/[A-Za-z0-9._/-]+")
-        seen: set[str] = set()
         for m in ev_re.finditer(task_file.read_text(encoding="utf-8")):
             rel_ev = m.group(0).rstrip(".,)")
             if "<" in rel_ev or rel_ev in seen or rel_ev in ignore_ev:
@@ -308,6 +309,19 @@ def verify_repo(
                 ev_missing.append(rel_ev)
             elif check_evidence_json and target.is_file() and target.suffix == ".json":
                 ev_invalid_json.extend(validate_evidence_json(target))
+
+    ev_root = root / "Docs/Current/evidence"
+    if ev_root.exists():
+        for jf in sorted(ev_root.rglob("*.json")):
+            rel_jf = str(jf.relative_to(root)).replace("\\", "/")
+            if rel_jf in seen or rel_jf in ignore_ev:
+                continue
+            seen.add(rel_jf)
+            ev_checked.append(rel_jf)
+            if jf.stat().st_size == 0:
+                ev_missing.append(rel_jf)
+            elif check_evidence_json:
+                ev_invalid_json.extend(validate_evidence_json(jf))
     if ev_missing:
         errors.append(f"missing or empty evidence paths: {ev_missing}")
     if ev_invalid_json:
@@ -434,7 +448,50 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         r6_leak = check_templates_clean(fw_copy)
         assert r6_leak["exit_code"] == 1 and r6_leak["template_leaks"], f"Case 6 failed: {r6_leak}"
 
-        print("[PASS] --selftest: baseline PASS + all 6 negative fault injections caught (bad §5.4, SKILL broken link, empty JSON, failed JSON, root dist/ bypass, template leak)")
+        # Case 7: 未在任务清单登记的孤立空 evidence JSON 也必须被拦截
+        dangling = repo / "Docs/Current/evidence/unregistered/verify.json"
+        dangling.parent.mkdir(parents=True, exist_ok=True)
+        dangling.write_text("{}", encoding="utf-8")
+        r7 = verify_repo(repo, dict(DEFAULT_PROFILE))
+        shutil.rmtree(dangling.parent)
+        assert r7["exit_code"] == 1 and r7["checks"]["evidence_paths"]["invalid_json"], f"Case 7 failed: {r7}"
+
+        # Case 8: 模拟用 BOOTSTRAP + templates + unity-2022 profile 初始化全新 Unity 项目并校验通过
+        u_proj = tmp_path / "unity_bootstrapped"
+        shutil.copytree(framework_root / "templates/Docs", u_proj / "Docs")
+        for ptr, dst in [
+            ("templates/AGENTS.md", "AGENTS.md"),
+            ("templates/pointers/CLAUDE.md", "CLAUDE.md"),
+            ("templates/pointers/GEMINI.md", "GEMINI.md"),
+            ("templates/pointers/.cursorrules", ".cursorrules"),
+            ("templates/pointers/.rules", ".rules"),
+            ("templates/pointers/000-global-constraints.mdc", ".cursor/rules/000-global-constraints.mdc"),
+            ("templates/pointers/copilot-instructions.md", ".github/copilot-instructions.md"),
+        ]:
+            (u_proj / dst).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(framework_root / ptr, u_proj / dst)
+        shutil.copytree(framework_root / "skills/station-keeper-workflow", u_proj / ".opencode/skills/station-keeper-workflow")
+        # 写入 unity-2022 profile 要求的缓存目录拦截规则与 bootstrap 证据
+        oc_tpl = json.loads(strip_jsonc_comments((framework_root / "templates/opencode.jsonc").read_text(encoding="utf-8")))
+        for d in ["Library", "Temp", "obj", "Logs", "UserSettings"]:
+            oc_tpl["permissions"].insert(0, {"action": "edit", "resource": f"*/{d}/*", "effect": "deny"})
+            oc_tpl["permissions"].insert(0, {"action": "edit", "resource": f"{d}/*", "effect": "deny"})
+        (u_proj / "opencode.jsonc").write_text(json.dumps(oc_tpl, ensure_ascii=False, indent=2), encoding="utf-8")
+        boot_ev = u_proj / "Docs/Current/evidence/bootstrap"
+        boot_ev.mkdir(parents=True, exist_ok=True)
+        (boot_ev / "README.md").write_text("# Bootstrap\n", encoding="utf-8")
+        (boot_ev / "verify.json").write_text(json.dumps({
+            "task_id": "BOOTSTRAP-001",
+            "timestamp": "2026-12-02T11:30:00+08:00",
+            "evidence_level": "E2",
+            "exit_code": 0,
+            "commands": [{"command": "verify_workflow.py", "cwd": str(u_proj), "exit_code": 0}],
+        }), encoding="utf-8")
+        u_prof = load_profile(str(framework_root / "profiles/unity-2022/profile.json"))
+        r8 = verify_repo(u_proj, u_prof)
+        assert r8["exit_code"] == 0, f"Case 8 (unity-2022 bootstrap simulation) failed: {r8}"
+
+        print("[PASS] --selftest: baseline PASS + 7 negative fault injections + unity-2022 bootstrap simulation ALL PASSED")
         return 0
 
 
