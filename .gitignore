@@ -1,0 +1,8 @@
+# Python / temporary artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.tmp
+
+# Local runtime locks
+Docs/Current/.locks/
