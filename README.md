@@ -1,9 +1,9 @@
-# StationKeeperWorkflow（守站人工作流）
+# AiAgentWorkflow（守站人工作流）
 
-> **一个面向多 AI 编码客户端协作的工程化工作流框架**：用**六层约束 + 三闭环 + 证据分级（E0–E4）+ 验收门禁（G0–G5）+ 可机检校验器**，让每一班不同的 AI（Antigravity、Codex、Claude Code、DeepSeek、OpenCode、Cursor、Zed、Copilot）都能**先核身份、定界开工、留证交班、机器防复发**。
+> **一套可接入多类型项目、由多项目实战持续反哺演进的多 AI 协作工作流框架**：用**六层约束 + 三闭环 + 证据分级（E0–E4）+ 验收门禁（G0–G5）+ 可机检校验器 + 防漏档钩子**，让每一班不同的 AI（Antigravity、Codex、Claude Code、DeepSeek、OpenCode、Cursor、Zed、Copilot）都能**先核身份、秒读进度、定界开工、留证交班、机器防复发**。
 
-> **当前版本：`v0.1.0-dogfood`**  
-> 从实战项目提炼并经多 Agent 交叉评审硬化，目前正在实际 Unity 复刻工程中持续打磨（dogfooding）。框架仓库坚持**核心通用化、技术栈由 `profiles/` 注入、校验靠 `verify_workflow.py` 落地**。
+> **当前版本：`v0.2.0`**  
+> **核心飞轮**：同一个唯一母本接入不同项目（学习练手 / 原型孵化 / 双仓复刻 / 存量迭代） → 各项目实战沉淀去业务化反哺回母本（见 [FEEDBACK.md](FEEDBACK.md)） → 补门禁发版并回馈所有项目。
 
 ---
 
@@ -29,20 +29,23 @@
 ## 仓库结构
 
 ```text
-StationKeeperWorkflow/
+AiAgentWorkflow/
 ├── README.md                  # 本说明
 ├── LICENSE                    # MIT License
 ├── NOTICE                     # 上游灵感与开源许可溯源
 ├── CHANGELOG.md               # 版本演进记录
-├── BOOTSTRAP.md               # 5 分钟接入新项目（AI 自动执行指令）
+├── BOOTSTRAP.md               # 5 分钟接入任意新/老项目（支持 Mode × Profile）
+├── FEEDBACK.md                # 多项目实战反哺框架协议
+├── modes/                     # 4 种项目形态模式（learning / prototype / replicate / brownfield）
+├── constraints/               # 5 个去业务化通用专项约束包（实据/解耦/闭环/会话/临时层）
 ├── skills/
 │   └── station-keeper-workflow/
 │       └── SKILL.md           # 通用操作手册 Skill（接班→分级定界→排障→验证→交接→评审）
 ├── templates/                 # 零业务耦合的通用模板（含 {{PLACEHOLDER}} 占位符）
-├── profiles/                  # 技术栈适配包（将具体引擎/语言细节隔离在此）
-│   └── unity-2022/            # Unity 2022.x 适配配置与示例
+├── profiles/                  # 技术栈适配包（generic / unity-2022 / web-minigame / learning-minimal）
 ├── tools/
-│   └── verify_workflow.py     # 通用机器门禁脚本（支持 --profile 与 --selftest）
+│   ├── verify_workflow.py     # 通用机器门禁脚本（支持 --profile 与 --selftest）
+│   └── session_ledger_check.py# 通用会话防漏档检查器（支持 Codex/ZCode/Claude hooks）
 └── fixtures/
     └── pass-minimal/          # 最小合规项目夹具（回归验证基准）
 ```

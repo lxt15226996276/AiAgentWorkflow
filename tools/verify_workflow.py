@@ -78,6 +78,13 @@ FORBIDDEN_TEMPLATE_TERMS = [
     "ChartreuseForge",
     "RoseHare",
     "lxt15226996276",
+    "LvYun",
+    "履云",
+    "WX_Demo",
+    "杂物防线",
+    "灯先放这儿",
+    "Unity_DesignPattern",
+    "199.68.217.34",
 ]
 
 
@@ -345,9 +352,15 @@ def verify_repo(
 
 
 def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
-    """校验框架仓自身的 templates/ 与 skills/ 无特定业务项目泄漏，且 templates/opencode.jsonc 可解析。"""
+    """校验框架仓自身的 templates/、skills/、modes/、constraints/、profiles/ 无特定业务项目泄漏，且 templates/opencode.jsonc 可解析。"""
     leaks: list[dict[str, str]] = []
-    scan_dirs = [framework_root / "templates", framework_root / "skills"]
+    scan_dirs = [
+        framework_root / "templates",
+        framework_root / "skills",
+        framework_root / "modes",
+        framework_root / "constraints",
+        framework_root / "profiles",
+    ]
     checked_files = 0
     for d in scan_dirs:
         if not d.exists():
