@@ -2,6 +2,20 @@
 
 All notable changes to **AiAgentWorkflow** will be documented in this file.
 
+## [0.2.1] - 2026-12-02
+
+### Added
+- **独立可复用的 Wiki 知识库子框架（`wiki-framework/`）**：
+  - 新增只读项目画像探测器 `wiki-framework/tools/project_profiler.py`：自动分析目标项目的语言分布、源码规模、引擎/双端特征与已有 Wiki 状态，推荐 `skip` / `light` / `standard` / `full` 四档自适应裁剪方案；
+  - 内置去业务化通用审计器 `wiki-framework/tools/wiki_audit.py`（支持 C#/C++/JS/TS/Python/Go/Rust 源码行号锚点与死链校验）；
+  - 内置通用 13 层职责模型、输出契约、质量门禁、Obsidian 模板（含 `fact-correction.md` 已核验事实与历史纠正页）及独立反哺协议 `wiki-framework/FEEDBACK.md`；
+  - 内置通用技能 `skills/project-wiki-forge/SKILL.md`，开箱支持老项目自动生成与审计 `Docs/wiki/`，不再依赖本机全局目录。
+- **存量项目历史归档断链豁免**：`tools/verify_workflow.py` 支持在 `workflow.profile.json` 中可选配置 `link_check_exclude_prefixes`（如 `["Docs/Archive/"]`），同时继续强门禁活跃文档。
+
+### Changed
+- `BOOTSTRAP.md` 新增 Step 4：接入老项目时自动运行 `project_profiler.py` 并按需触发 `project-wiki-forge`。
+- `tools/verify_workflow.py --check-templates` 扩展扫描 `wiki-framework/`，确保零业务泄漏。
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

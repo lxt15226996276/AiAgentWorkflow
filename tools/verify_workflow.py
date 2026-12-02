@@ -238,9 +238,14 @@ def verify_repo(
         md_files.append(skill_md)
 
     exclude_markers: dict[str, str] = dict(profile.get("review_doc_exclude_after_marker", {}))
+    exclude_prefixes: tuple[str, ...] = tuple(
+        str(p).replace("\\", "/") for p in profile.get("link_check_exclude_prefixes", [])
+    )
     for md in md_files:
-        text = md.read_text(encoding="utf-8")
         rel = str(md.relative_to(root)).replace("\\", "/")
+        if exclude_prefixes and any(rel.startswith(pref) for pref in exclude_prefixes):
+            continue
+        text = md.read_text(encoding="utf-8")
         marker = exclude_markers.get(rel)
         if marker and marker in text:
             text = text.split(marker, 1)[0]
@@ -360,6 +365,7 @@ def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
         framework_root / "modes",
         framework_root / "constraints",
         framework_root / "profiles",
+        framework_root / "wiki-framework",
     ]
     checked_files = 0
     for d in scan_dirs:
