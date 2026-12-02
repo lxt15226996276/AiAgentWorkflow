@@ -37,7 +37,7 @@
 | **身份指纹防串台** | `Docs/Current/project-fingerprint.md` 用稳定项目 ID + 技术栈签名校验工作区，不因换机路径变化误报 |
 | **契约式交接 + 防膨胀归档** | `session-active.md` 只保留当前班次与最近摘要，旧班次沉淀到 `IterationLogs/` 与 `Archive/` |
 | **Mode × Profile 双维适配** | 4 种项目形态（`learning` / `prototype` / `replicate` / `brownfield`）× 4 个技术栈包（`generic` / `unity-2022` / `web-minigame` / `learning-minimal`） |
-| **内置机器门禁与反证测试** | `tools/verify_workflow.py` 检查必需文件、Markdown 断链、`AGENTS.md §x.y` 引用、权限回归与证据 JSON，自带 11 项 `--selftest` |
+| **内置机器门禁与反证测试** | `tools/verify_workflow.py` 检查必需文件、Markdown 断链、`AGENTS.md §x.y` 引用、权限回归、证据 JSON 与任务依赖图 DAG，自带 13 项 `--selftest` |
 | **会话防漏档检查器** | `tools/session_ledger_check.py` 比对工程改动与台账更新时间，拦截“改了代码没回写进度” |
 | **自适应项目 Wiki 子框架** | `packages/wiki-framework/` 先探测项目真实规模（`skip` / `light` / `standard` / `full`），按需生成 Obsidian 双链知识库并审计源码行号 |
 
@@ -131,7 +131,7 @@ YourProject/
     │   ├── task-board.md              # M/L 级任务卡与文件域 Claim（预置 BOOTSTRAP-001）
     │   ├── pitfall-log.md             # 踩坑台账与反例记录
     │   └── evidence/                  # 机器校验与运行实测证据（按任务卡分目录）
-    ├── Plans/                         # L 级任务方案文档（YYYY-MM-DD-主题.md）
+    ├── Plans/                         # L 级任务方案文档（内置 TEMPLATE-spec-plan.md：Spec → Plan → Tasks）
     ├── IterationLogs/                 # 历史班次与迭代沉淀
     └── Archive/                       # 阶段归档（防活跃目录膨胀）
 ```
@@ -359,6 +359,7 @@ python tools/verify_workflow.py --selftest
 - `AGENTS.md §x.y` 章节引用存在性；
 - `opencode.jsonc` 解析与基于 OpenCode v2.4.2 路径子集的权限通配回归；
 - `Docs/Current/evidence/` 中所有 JSON 证据的结构完整性、命令记录与 `exit_code == 0`；
+- `Docs/Current/task-board.md` 中任务卡 ID 唯一性、`depends_on` 存在性与无循环依赖（DAG）；
 - 框架母本（`framework/`、`packages/`）零特定业务项目/私人路径泄漏；
 - 所有 Profile 的真实初始化模拟、冲突保护与扩展契约。
 

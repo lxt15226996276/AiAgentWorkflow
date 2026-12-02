@@ -2,6 +2,10 @@
 
 当前无进行中的计划。
 
+## 模板
+
+- L 级规格与分阶段计划模板：[TEMPLATE-spec-plan.md](TEMPLATE-spec-plan.md)（按 Spec → Plan → Tasks 拆解并联动 `Docs/Current/task-board.md`）
+
 ## 规则
 
 - 文件名必须带 `YYYY-MM-DD-` 前缀，推荐 `YYYY-MM-DD-主题.md`。

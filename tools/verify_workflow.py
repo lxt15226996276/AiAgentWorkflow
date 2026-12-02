@@ -182,6 +182,86 @@ def validate_evidence_json(path: pathlib.Path) -> list[str]:
     return issues
 
 
+def check_task_board_dag(task_file: pathlib.Path) -> dict[str, Any]:
+    """解析 task-board.md 中的 YAML 任务卡，校验任务 ID 唯一性、depends_on 存在性与无环（DAG）。"""
+    if not task_file.exists():
+        return {"tasks": 0, "duplicate_ids": [], "missing_deps": [], "cycles": []}
+    text = task_file.read_text(encoding="utf-8")
+    graph: dict[str, list[str]] = {}
+    duplicate_ids: list[str] = []
+
+    for m in re.finditer(r"```ya?ml\s*\n(.*?)```", text, re.S):
+        block = m.group(1)
+        task_id = ""
+        deps: list[str] = []
+        in_deps = False
+        for raw_line in block.splitlines():
+            line = raw_line.split("#", 1)[0].rstrip()
+            if not line.strip():
+                continue
+            if not line.startswith((" ", "\t")):
+                in_deps = False
+                m_id = re.match(r"^id\s*:\s*(.+)$", line)
+                if m_id:
+                    task_id = m_id.group(1).strip().strip("\"'")
+                    continue
+                m_dep = re.match(r"^depends_on\s*:\s*(.*)$", line)
+                if m_dep:
+                    val = m_dep.group(1).strip()
+                    if val.startswith("[") and val.endswith("]"):
+                        inner = val[1:-1].strip()
+                        if inner:
+                            deps.extend(x.strip().strip("\"'") for x in inner.split(",") if x.strip())
+                    elif not val:
+                        in_deps = True
+            elif in_deps:
+                m_item = re.match(r"^\s*-\s*(.+)$", line)
+                if m_item:
+                    deps.append(m_item.group(1).strip().strip("\"'"))
+        if not task_id or any(tok in task_id for tok in ("YYYY", "<", "{{")):
+            continue
+        if task_id in graph:
+            duplicate_ids.append(task_id)
+        graph[task_id] = [d for d in deps if d and not any(tok in d for tok in ("YYYY", "<", "{{"))]
+
+    missing_deps = [
+        {"task": tid, "missing_dep": dep}
+        for tid, deps in graph.items()
+        for dep in deps
+        if dep not in graph
+    ]
+
+    # 3-color DFS cycle detection (0=unvisited, 1=visiting, 2=done)
+    state: dict[str, int] = {tid: 0 for tid in graph}
+    cycles: list[list[str]] = []
+    stack: list[str] = []
+
+    def dfs(node: str) -> None:
+        state[node] = 1
+        stack.append(node)
+        for dep in graph.get(node, []):
+            if dep not in state:
+                continue
+            if state[dep] == 1:
+                idx = stack.index(dep)
+                cycles.append(stack[idx:] + [dep])
+            elif state[dep] == 0:
+                dfs(dep)
+        stack.pop()
+        state[node] = 2
+
+    for tid in graph:
+        if state[tid] == 0:
+            dfs(tid)
+
+    return {
+        "tasks": len(graph),
+        "duplicate_ids": duplicate_ids,
+        "missing_deps": missing_deps,
+        "cycles": cycles,
+    }
+
+
 def load_profile(profile_path: str) -> dict[str, Any]:
     if not profile_path:
         return dict(DEFAULT_PROFILE)
@@ -343,6 +423,15 @@ def verify_repo(
     if ev_invalid_json:
         errors.append(f"invalid or failed evidence JSON: {ev_invalid_json}")
 
+    # 6. 任务清单 DAG 校验（depends_on 存在性与无环）
+    task_graph = check_task_board_dag(task_file)
+    if task_graph["duplicate_ids"]:
+        errors.append(f"duplicate task IDs in task board: {task_graph['duplicate_ids']}")
+    if task_graph["missing_deps"]:
+        errors.append(f"missing task dependencies in task board: {task_graph['missing_deps']}")
+    if task_graph["cycles"]:
+        errors.append(f"cyclic task dependencies in task board: {task_graph['cycles']}")
+
     return {
         "timestamp": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "root": str(root),
@@ -355,6 +444,7 @@ def verify_repo(
             "section_refs": {"agents_sections": sorted(agents_sections), "checked": checked_sec_refs, "invalid": bad_section_refs},
             "opencode_permissions": {"parsed": oc_parsed, "fixture_count": len(perm_fixtures), "fixture_failures": perm_failures},
             "evidence_paths": {"checked": ev_checked, "missing_or_empty": ev_missing, "invalid_json": ev_invalid_json},
+            "task_graph": task_graph,
         },
         "errors": errors,
     }
@@ -526,8 +616,25 @@ def run_selftest(framework_root: pathlib.Path) -> int:
             assert (pdir / "README.md").exists(), f"Case 11 failed: {prof_name}/README.md missing"
             assert pdata.get("name") == prof_name, f"Case 11 failed: {prof_name}/profile.json name={pdata.get('name')!r}"
 
+        # Case 12: task-board.md 注入幽灵依赖（depends_on 指向不存在任务 ID）必须被拦截
+        p_tb = repo / "Docs/Current/task-board.md"
+        orig_tb = p_tb.read_text(encoding="utf-8")
+        p_tb.write_text(orig_tb + "\n```yaml\nid: TASK-001\ndepends_on: [TASK-GHOST]\n```\n", encoding="utf-8")
+        r12 = verify_repo(repo, dict(DEFAULT_PROFILE))
+        p_tb.write_text(orig_tb, encoding="utf-8")
+        assert r12["exit_code"] == 1 and r12["checks"]["task_graph"]["missing_deps"], f"Case 12 failed: {r12}"
+
+        # Case 13: task-board.md 注入循环依赖（TASK-A -> TASK-B -> TASK-A）必须被拦截
+        p_tb.write_text(
+            orig_tb + "\n```yaml\nid: TASK-A\ndepends_on: [TASK-B]\n```\n```yaml\nid: TASK-B\ndepends_on:\n  - TASK-A\n```\n",
+            encoding="utf-8",
+        )
+        r13 = verify_repo(repo, dict(DEFAULT_PROFILE))
+        p_tb.write_text(orig_tb, encoding="utf-8")
+        assert r13["exit_code"] == 1 and r13["checks"]["task_graph"]["cycles"], f"Case 13 failed: {r13}"
+
         print(
-            "[PASS] --selftest: baseline + 7 fault injections + init simulation for "
+            "[PASS] --selftest: baseline + 9 fault injections (incl. task DAG) + init simulation for "
             f"{len(profile_names)} profiles ({', '.join(profile_names)}) + init conflict guard + profile contracts ALL PASSED"
         )
         return 0

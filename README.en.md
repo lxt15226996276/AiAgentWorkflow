@@ -37,7 +37,7 @@ Using multiple AI coding agents on a real codebase quickly hits four recurring f
 | **Project fingerprint** | `Docs/Current/project-fingerprint.md` checks stable project ID + stack signature (safe across clones/worktrees) |
 | **Contractual handoff & archiving** | `session-active.md` stays compact; completed shifts archive to `IterationLogs/` and `Archive/` |
 | **Mode × Profile presets** | 4 modes (`learning`, `prototype`, `replicate`, `brownfield`) × 4 stack profiles (`generic`, `unity-2022`, `web-minigame`, `learning-minimal`) |
-| **Machine gate + fault-injection self-test** | `tools/verify_workflow.py` validates required files, relative links, `AGENTS.md §x.y` refs, permission globs, and evidence JSON, backed by 11 `--selftest` cases |
+| **Machine gate + fault-injection self-test** | `tools/verify_workflow.py` validates required files, relative links, `AGENTS.md §x.y` refs, permission globs, evidence JSON, and task-board DAG dependencies, backed by 13 `--selftest` cases |
 | **Session ledger guard** | `tools/session_ledger_check.py` compares source mtimes against handoff docs to catch forgotten updates |
 | **Adaptive Wiki sub-framework** | `packages/wiki-framework/` profiles repository scale (`skip`/`light`/`standard`/`full`), generates Obsidian Wikis, and audits source line anchors |
 
@@ -158,7 +158,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the multi-project feedback loop and
 
 ## Honest Gate Boundaries
 
-`tools/verify_workflow.py` **verifies**: required files, zero broken relative Markdown links (including local skills), `AGENTS.md §x.y` section references, `opencode.jsonc` parsing and wildcard permission regressions, evidence JSON schema & `exit_code == 0`, zero business-term leakage in `framework/` & `packages/`, and end-to-end profile initialization.
+`tools/verify_workflow.py` **verifies**: required files, zero broken relative Markdown links (including local skills), `AGENTS.md §x.y` section references, `opencode.jsonc` parsing and wildcard permission regressions, evidence JSON schema & `exit_code == 0`, task-board `depends_on` DAG validity (no ghost/cyclic deps), zero business-term leakage in `framework/` & `packages/`, and end-to-end profile initialization.
 
 It **does not replace**: real compiler builds (G0), runtime smoke/E2E tests (G3/G4), lock contention tests, or live client auto-loading checks.
 

@@ -16,6 +16,7 @@ All notable changes to **AiAgentWorkflow** will be documented in this file.
 ### Added
 - **一键初始化器 `tools/init_project.py`**：支持 `--target` / `--name` / `--profile` / `--mode` / `--dry-run` / `--skip-existing` / `--codex-skill-dir`，默认拒绝覆盖已有文件（冲突退出码 2），自动渲染占位符、写入 Profile 缓存目录护栏与 `workflow.profile.json`。
 - **统一 `aaw` CLI 与 GitHub Actions CI**：新增 `tools/cli.py` 与零依赖 `pyproject.toml`（支持 `pip install -e .` 后全局运行 `aaw init / verify / ledger / wiki-profile / wiki-audit`）；新增 `.github/workflows/ci.yml` 在 Ubuntu + Windows 上自动跑通门禁与 CLI 冒烟。
+- **Spec → Plan → Tasks 模板与任务依赖图 DAG 校验**：在 `framework/project-template/Docs/Plans/` 新增 `TEMPLATE-spec-plan.md`；在 `tools/verify_workflow.py` 新增 `task-board.md` 依赖图机检（校验 ID 唯一性、幽灵依赖与循环依赖，并补齐 `--selftest` Case 12–13）。
 - **`framework/profiles/generic/`**：将默认通用 Profile 实体化，并在 `tools/verify_workflow.py --selftest` 中新增 Case 8–11（全 Profile 真实初始化模拟、冲突保护反证、generic 双源防漂移、Profile 扩展契约校验）。
 - **完善文档体系**：全新重写 `README.md`（附英文版 `README.en.md`）、新增 `docs/concepts.md` 术语速查与根目录 `VERSION` 文件。
 
