@@ -1,6 +1,6 @@
 # NOTICE & Upstream Attributions
 
-本仓库（StationKeeperWorkflow）的原始理念与操作手册融合并改写了以下开源项目的公开方法论与工程实践。所有内容均已结合「守站人（Station Keeper）」六层约束、三闭环、证据 E0–E4 与门禁 G0–G5 体系重写，非上游仓库直接镜像；以下列明来源与许可证供再分发核查。
+本仓库（AiAgentWorkflow）的原始理念与操作手册融合并改写了以下开源项目的公开方法论与工程实践。所有内容均已结合本仓库的六层约束、三闭环、证据 E0–E4 与门禁 G0–G5 体系重写，非上游仓库直接镜像；以下列明来源与许可证供再分发核查。
 
 ## 1. 方法论与 Skill 灵感来源
 
@@ -13,5 +13,5 @@
 
 | 参考项目 | 启发点 | 本仓库实现差异 |
 |---|---|---|
-| `MGameBox/MiniAiWorkflow` (https://github.com/MGameBox/MiniAiWorkflow) | S/M/L 任务分级、项目指纹防串台、独立 `Docs/` 归档分层、单文件 `BOOTSTRAP` 接入体验 | 本仓库未使用其代码或文档原文，全部模板、门禁脚本、校验夹具与操作手册均按守站人体系独立设计并从零实现 |
+| `MGameBox/MiniAiWorkflow` (https://github.com/MGameBox/MiniAiWorkflow) | S/M/L 任务分级、项目指纹防串台、独立 `Docs/` 归档分层、单文件 `BOOTSTRAP` 接入体验 | 本仓库未使用其代码或文档原文，全部模板、门禁脚本、校验夹具与操作手册均按本仓库体系独立设计并从零实现 |
 | `anomalyco/opencode` (https://github.com/anomalyco/opencode) | `v2.4.2` `wildcard.ts` 路径通配语义 | `tools/verify_workflow.py` 中对 `opencode.jsonc` 权限回归采用了基于其公开规则的 Python 路径子集近似实现，用于回归检测 |

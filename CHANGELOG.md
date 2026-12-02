@@ -2,6 +2,29 @@
 
 All notable changes to **AiAgentWorkflow** will be documented in this file.
 
+## [0.3.0] - 2026-12-02
+
+### Changed (Breaking — Directory Restructure & Unified Naming)
+- **统一产品命名**：对外与内部统一使用 `AiAgentWorkflow`，移除混用的 `守站人工作流` / `StationKeeperWorkflow` / `station-keeper` 命名；核心 Skill 更名为 `agent-workflow`，体系文档更名为 `Docs/Architecture/00-workflow-system.md`，OpenCode 默认角色更名为 `workflow-agent`。
+- **专业化仓库目录分层**：
+  - `templates/`、`skills/`、`modes/`、`profiles/`、`constraints/` 统一归入 `framework/`；
+  - `framework/project-template/` 改为**镜像目标项目根目录结构**（指针文件直接位于 `.cursor/rules/`、`.github/` 等实际位置，不再平铺在 `pointers/`）；
+  - `wiki-framework/` 迁至 `packages/wiki-framework/`（独立子包，避免与顶层 `tools/` 重名）；
+  - `fixtures/` 迁至 `tests/fixtures/`；
+  - `BOOTSTRAP.md` 迁至 `docs/bootstrap.md`，`FEEDBACK.md` 迁至 `CONTRIBUTING.md`。
+
+### Added
+- **一键初始化器 `tools/init_project.py`**：支持 `--target` / `--name` / `--profile` / `--mode` / `--dry-run` / `--skip-existing` / `--codex-skill-dir`，默认拒绝覆盖已有文件（冲突退出码 2），自动渲染占位符、写入 Profile 缓存目录护栏与 `workflow.profile.json`。
+- **`framework/profiles/generic/`**：将默认通用 Profile 实体化，并在 `tools/verify_workflow.py --selftest` 中新增 Case 8–11（全 Profile 真实初始化模拟、冲突保护反证、generic 双源防漂移、Profile 扩展契约校验）。
+- **完善文档体系**：全新重写 `README.md`（附英文版 `README.en.md`）、新增 `docs/concepts.md` 术语速查与根目录 `VERSION` 文件。
+
+### Migration from v0.2.x
+已接入 v0.2.x 的下游项目若需升级到 v0.3.0：
+1. 将项目内 `.opencode/skills/station-keeper-workflow/` 重命名为 `.opencode/skills/agent-workflow/`（如有 `.agents/skills/` 同步重命名）；
+2. 将 `Docs/Architecture/00-station-keeper-system.md` 重命名为 `Docs/Architecture/00-workflow-system.md`，并更新指针文件与 `Docs/README.md` 中的引用；
+3. 更新 `workflow.profile.json` 中的 `framework_version`（`"0.3.0"`）、`required_files` 与 `skill_md`；
+4. 运行 `python <FRAMEWORK_ROOT>/tools/verify_workflow.py --root <TARGET_ROOT> --profile <TARGET_ROOT>/workflow.profile.json` 确认退出码为 0。
+
 ## [0.2.1] - 2026-12-02
 
 ### Added

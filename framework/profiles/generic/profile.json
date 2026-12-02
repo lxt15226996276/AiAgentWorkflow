@@ -1,0 +1,81 @@
+{
+  "name": "generic",
+  "description": "Default profile for any language / docs repo. Must stay identical to DEFAULT_PROFILE in tools/verify_workflow.py (enforced by --selftest).",
+  "tech_stack": "#待确认",
+  "opencode_deny_dirs": [],
+  "required_files": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    ".cursorrules",
+    ".rules",
+    ".cursor/rules/000-global-constraints.mdc",
+    ".github/copilot-instructions.md",
+    "opencode.jsonc",
+    ".opencode/skills/agent-workflow/SKILL.md",
+    ".opencode/skills/agent-workflow/NOTICE",
+    "Docs/README.md",
+    "Docs/Architecture/00-workflow-system.md",
+    "Docs/Architecture/project-conventions.md",
+    "Docs/Current/project-fingerprint.md",
+    "Docs/Current/session-active.md",
+    "Docs/Current/task-board.md",
+    "Docs/Current/pitfall-log.md",
+    "Docs/Current/evidence/README.md"
+  ],
+  "task_board_file": "Docs/Current/task-board.md",
+  "skill_md": ".opencode/skills/agent-workflow/SKILL.md",
+  "review_doc_exclude_after_marker": {},
+  "permission_fixtures": [
+    [
+      "edit",
+      ".git/config",
+      "deny"
+    ],
+    [
+      "edit",
+      "nested/.git/config",
+      "deny"
+    ],
+    [
+      "edit",
+      "dist/app.js",
+      "deny"
+    ],
+    [
+      "edit",
+      "build/out.bin",
+      "deny"
+    ],
+    [
+      "edit",
+      "Docs/Current/session-active.md",
+      null
+    ],
+    [
+      "shell",
+      "git clean -fd",
+      "deny"
+    ],
+    [
+      "shell",
+      "git push",
+      "ask"
+    ],
+    [
+      "shell",
+      "git push origin main",
+      "ask"
+    ],
+    [
+      "shell",
+      "git reset --hard",
+      "ask"
+    ],
+    [
+      "shell",
+      "git checkout -- .",
+      "ask"
+    ]
+  ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""StationKeeperWorkflow 通用工作流机器门禁脚本。
+"""AiAgentWorkflow 通用工作流机器门禁脚本。
 
 检查项（只声明自己真正能检查的内容）：
 1. 必需工作流文件存在性（支持通过 `--profile` 注入特定技术栈的文件列表）；
@@ -7,15 +7,19 @@
 3. `AGENTS.md §x(.y)?` 章节语义引用存在性；
 4. `opencode.jsonc` 解析与基于 OpenCode v2.4.2 路径子集的正则护栏回归；
 5. 任务清单中引用的 `Docs/Current/evidence/...` 存在且 JSON 结果通过结构与 `exit_code == 0` 校验；
-6. `--check-templates`：检查框架自身的 `templates/` 与 `skills/` 无业务/个人路径泄漏，且 `templates/opencode.jsonc` 可解析；
-7. `--selftest`：在隔离副本上对 `fixtures/pass-minimal` 与 `templates/` 做故障注入反证，验证检查器必须报红。
+6. `--check-templates`：检查框架自身的 `framework/` 与 `packages/` 无业务/个人路径泄漏，
+   且 `framework/project-template/opencode.jsonc` 可解析；
+7. `--selftest`：在隔离副本上对 `tests/fixtures/pass-minimal` 与 `framework/` 做故障注入反证，验证检查器必须报红，
+   并用 `tools/init_project.py` 真实走一遍初始化流程。
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import hashlib
+import io
 import json
 import pathlib
 import re
@@ -37,10 +41,10 @@ DEFAULT_PROFILE: dict[str, Any] = {
         ".cursor/rules/000-global-constraints.mdc",
         ".github/copilot-instructions.md",
         "opencode.jsonc",
-        ".opencode/skills/station-keeper-workflow/SKILL.md",
-        ".opencode/skills/station-keeper-workflow/NOTICE",
+        ".opencode/skills/agent-workflow/SKILL.md",
+        ".opencode/skills/agent-workflow/NOTICE",
         "Docs/README.md",
-        "Docs/Architecture/00-station-keeper-system.md",
+        "Docs/Architecture/00-workflow-system.md",
         "Docs/Architecture/project-conventions.md",
         "Docs/Current/project-fingerprint.md",
         "Docs/Current/session-active.md",
@@ -49,7 +53,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
         "Docs/Current/evidence/README.md",
     ],
     "task_board_file": "Docs/Current/task-board.md",
-    "skill_md": ".opencode/skills/station-keeper-workflow/SKILL.md",
+    "skill_md": ".opencode/skills/agent-workflow/SKILL.md",
     "review_doc_exclude_after_marker": {},
     "permission_fixtures": [
         ["edit", ".git/config", "deny"],
@@ -232,7 +236,7 @@ def verify_repo(
     broken_links: list[dict[str, str]] = []
     checked_links = 0
     md_files = list(root.glob("*.md")) + list((root / "Docs").rglob("*.md"))
-    skill_rel = profile.get("skill_md", ".opencode/skills/station-keeper-workflow/SKILL.md")
+    skill_rel = profile.get("skill_md", ".opencode/skills/agent-workflow/SKILL.md")
     skill_md = root / skill_rel
     if skill_md.exists():
         md_files.append(skill_md)
@@ -356,23 +360,23 @@ def verify_repo(
     }
 
 
+TEMPLATE_OPENCODE_REL = "framework/project-template/opencode.jsonc"
+FIXTURE_REL = "tests/fixtures/pass-minimal"
+
+
 def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
-    """校验框架仓自身的 templates/、skills/、modes/、constraints/、profiles/ 无特定业务项目泄漏，且 templates/opencode.jsonc 可解析。"""
+    """校验框架仓自身的 framework/（模板、Skill、模式、约束、Profile）与 packages/ 无特定业务项目泄漏，且模板 opencode.jsonc 可解析。"""
     leaks: list[dict[str, str]] = []
     scan_dirs = [
-        framework_root / "templates",
-        framework_root / "skills",
-        framework_root / "modes",
-        framework_root / "constraints",
-        framework_root / "profiles",
-        framework_root / "wiki-framework",
+        framework_root / "framework",
+        framework_root / "packages",
     ]
     checked_files = 0
     for d in scan_dirs:
         if not d.exists():
             continue
         for f in d.rglob("*"):
-            if not f.is_file():
+            if not f.is_file() or "__pycache__" in f.parts or f.suffix == ".pyc":
                 continue
             checked_files += 1
             text = f.read_text(encoding="utf-8")
@@ -381,7 +385,7 @@ def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
                 if term.lower() in text.lower():
                     leaks.append({"file": rel, "term": term})
 
-    oc_tpl = framework_root / "templates/opencode.jsonc"
+    oc_tpl = framework_root / TEMPLATE_OPENCODE_REL
     oc_ok = False
     oc_err = ""
     if oc_tpl.exists():
@@ -404,13 +408,13 @@ def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
 
 
 def run_selftest(framework_root: pathlib.Path) -> int:
-    """对 fixtures/pass-minimal 与 templates 注入 6 类故障，确认全部报红。"""
-    fixture_src = framework_root / "fixtures/pass-minimal"
+    """对 tests/fixtures/pass-minimal 与 framework/ 注入故障，确认全部报红；并验证初始化器与 Profile 一致性。"""
+    fixture_src = framework_root / FIXTURE_REL
     if not fixture_src.exists():
-        print("[FAIL] Missing fixtures/pass-minimal", file=sys.stderr)
+        print(f"[FAIL] Missing {FIXTURE_REL}", file=sys.stderr)
         return 1
 
-    with tempfile.TemporaryDirectory(prefix="skw_selftest_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="aaw_selftest_") as tmp:
         tmp_path = pathlib.Path(tmp)
         repo = tmp_path / "repo"
         shutil.copytree(fixture_src, repo)
@@ -428,7 +432,7 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         assert r1["exit_code"] == 1 and r1["checks"]["section_refs"]["invalid"], f"Case 1 failed: {r1}"
 
         # Case 2: SKILL.md 注入断链
-        p_skill = repo / ".opencode/skills/station-keeper-workflow/SKILL.md"
+        p_skill = repo / ".opencode/skills/agent-workflow/SKILL.md"
         orig_skill = p_skill.read_text(encoding="utf-8")
         p_skill.write_text(orig_skill + "\n[broken](missing.md)\n", encoding="utf-8")
         r2 = verify_repo(repo, dict(DEFAULT_PROFILE))
@@ -456,13 +460,12 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         p_oc.write_text(orig_oc, encoding="utf-8")
         assert r5["exit_code"] == 1 and any(f["resource"] == "dist/app.js" for f in r5["checks"]["opencode_permissions"]["fixture_failures"]), f"Case 5 failed: {r5}"
 
-        # Case 6: templates 注入业务词泄漏（必须被 check_templates_clean 拦截）
+        # Case 6: 框架模板注入业务词泄漏（必须被 check_templates_clean 拦截）
         fw_copy = tmp_path / "fw"
-        shutil.copytree(framework_root / "templates", fw_copy / "templates")
-        shutil.copytree(framework_root / "skills", fw_copy / "skills")
+        shutil.copytree(framework_root / "framework", fw_copy / "framework")
         r6_clean = check_templates_clean(fw_copy)
         assert r6_clean["exit_code"] == 0, f"Clean template scan failed: {r6_clean}"
-        p_tpl = fw_copy / "templates/AGENTS.md"
+        p_tpl = fw_copy / "framework/project-template/AGENTS.md"
         p_tpl.write_text(p_tpl.read_text(encoding="utf-8") + "\nNewLastWar leak\n", encoding="utf-8")
         r6_leak = check_templates_clean(fw_copy)
         assert r6_leak["exit_code"] == 1 and r6_leak["template_leaks"], f"Case 6 failed: {r6_leak}"
@@ -475,55 +478,71 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         shutil.rmtree(dangling.parent)
         assert r7["exit_code"] == 1 and r7["checks"]["evidence_paths"]["invalid_json"], f"Case 7 failed: {r7}"
 
-        # Case 8: 模拟用 BOOTSTRAP + templates + unity-2022 profile 初始化全新 Unity 项目并校验通过
-        u_proj = tmp_path / "unity_bootstrapped"
-        shutil.copytree(framework_root / "templates/Docs", u_proj / "Docs")
-        for ptr, dst in [
-            ("templates/AGENTS.md", "AGENTS.md"),
-            ("templates/pointers/CLAUDE.md", "CLAUDE.md"),
-            ("templates/pointers/GEMINI.md", "GEMINI.md"),
-            ("templates/pointers/.cursorrules", ".cursorrules"),
-            ("templates/pointers/.rules", ".rules"),
-            ("templates/pointers/000-global-constraints.mdc", ".cursor/rules/000-global-constraints.mdc"),
-            ("templates/pointers/copilot-instructions.md", ".github/copilot-instructions.md"),
-        ]:
-            (u_proj / dst).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(framework_root / ptr, u_proj / dst)
-        shutil.copytree(framework_root / "skills/station-keeper-workflow", u_proj / ".opencode/skills/station-keeper-workflow")
-        # 写入 unity-2022 profile 要求的缓存目录拦截规则与 bootstrap 证据
-        oc_tpl = json.loads(strip_jsonc_comments((framework_root / "templates/opencode.jsonc").read_text(encoding="utf-8")))
-        for d in ["Library", "Temp", "obj", "Logs", "UserSettings"]:
-            oc_tpl["permissions"].insert(0, {"action": "edit", "resource": f"*/{d}/*", "effect": "deny"})
-            oc_tpl["permissions"].insert(0, {"action": "edit", "resource": f"{d}/*", "effect": "deny"})
-        (u_proj / "opencode.jsonc").write_text(json.dumps(oc_tpl, ensure_ascii=False, indent=2), encoding="utf-8")
-        boot_ev = u_proj / "Docs/Current/evidence/bootstrap"
-        boot_ev.mkdir(parents=True, exist_ok=True)
-        (boot_ev / "README.md").write_text("# Bootstrap\n", encoding="utf-8")
-        (boot_ev / "verify.json").write_text(json.dumps({
-            "task_id": "BOOTSTRAP-001",
-            "timestamp": "2026-12-02T11:30:00+08:00",
-            "evidence_level": "E2",
-            "exit_code": 0,
-            "commands": [{"command": "verify_workflow.py", "cwd": str(u_proj), "exit_code": 0}],
-        }), encoding="utf-8")
-        u_prof = load_profile(str(framework_root / "profiles/unity-2022/profile.json"))
-        r8 = verify_repo(u_proj, u_prof)
-        assert r8["exit_code"] == 0, f"Case 8 (unity-2022 bootstrap simulation) failed: {r8}"
+        # Case 8: 对每个 Profile 用 tools/init_project.py 真实初始化空项目，写入 bootstrap 证据后必须校验通过
+        sys.path.insert(0, str(framework_root / "tools"))
+        import init_project  # noqa: E402
 
-        print("[PASS] --selftest: baseline PASS + 7 negative fault injections + unity-2022 bootstrap simulation ALL PASSED")
+        profile_names = sorted(p.parent.name for p in (framework_root / "framework/profiles").glob("*/profile.json"))
+        assert "generic" in profile_names, "Case 8 failed: framework/profiles/generic/profile.json missing"
+        for prof_name in profile_names:
+            proj = tmp_path / f"init_{prof_name}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = init_project.main(["--target", str(proj), "--name", "SampleApp", "--profile", prof_name, "--date", "2026-01-01"])
+            assert rc == 0, f"Case 8 failed: init_project rc={rc} for profile {prof_name}"
+            boot_ev = proj / "Docs/Current/evidence/bootstrap"
+            boot_ev.mkdir(parents=True, exist_ok=True)
+            (boot_ev / "README.md").write_text("# Bootstrap\n", encoding="utf-8")
+            (boot_ev / "verify.json").write_text(json.dumps({
+                "task_id": "BOOTSTRAP-001",
+                "timestamp": "2026-01-01T00:00:00+08:00",
+                "evidence_level": "E2",
+                "exit_code": 0,
+                "commands": [{"command": "verify_workflow.py", "cwd": str(proj), "exit_code": 0}],
+            }), encoding="utf-8")
+            r8 = verify_repo(proj, load_profile(str(proj / "workflow.profile.json")))
+            assert r8["exit_code"] == 0, f"Case 8 ({prof_name} init simulation) failed: {r8['errors']}"
+            agents_text = (proj / "AGENTS.md").read_text(encoding="utf-8")
+            assert "{{PROJECT_NAME}}" not in agents_text, f"Case 8 failed: placeholder not rendered for {prof_name}"
+
+        # Case 9: 目标已存在文件时 init_project 必须拒绝覆盖（退出码 2 且不写任何文件）
+        conflict = tmp_path / "init_conflict"
+        conflict.mkdir()
+        (conflict / "AGENTS.md").write_text("custom rules\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc9 = init_project.main(["--target", str(conflict), "--name", "SampleApp"])
+        assert rc9 == 2, f"Case 9 failed: expected rc=2, got {rc9}"
+        assert (conflict / "AGENTS.md").read_text(encoding="utf-8") == "custom rules\n", "Case 9 failed: AGENTS.md overwritten"
+        assert sorted(x.name for x in conflict.iterdir()) == ["AGENTS.md"], "Case 9 failed: files written despite conflict"
+
+        # Case 10: framework/profiles/generic/profile.json 必须与内置 DEFAULT_PROFILE 一致（防双源漂移）
+        generic = json.loads((framework_root / "framework/profiles/generic/profile.json").read_text(encoding="utf-8"))
+        drift = [k for k in DEFAULT_PROFILE if generic.get(k) != DEFAULT_PROFILE[k]]
+        assert not drift, f"Case 10 failed: generic profile drift on keys {drift}"
+
+        # Case 11: Profile 扩展契约——每个 Profile 目录必须有 README.md，且 profile.json 的 name 与目录名一致
+        for prof_name in profile_names:
+            pdir = framework_root / "framework/profiles" / prof_name
+            pdata = json.loads((pdir / "profile.json").read_text(encoding="utf-8"))
+            assert (pdir / "README.md").exists(), f"Case 11 failed: {prof_name}/README.md missing"
+            assert pdata.get("name") == prof_name, f"Case 11 failed: {prof_name}/profile.json name={pdata.get('name')!r}"
+
+        print(
+            "[PASS] --selftest: baseline + 7 fault injections + init simulation for "
+            f"{len(profile_names)} profiles ({', '.join(profile_names)}) + init conflict guard + profile contracts ALL PASSED"
+        )
         return 0
 
 
 def main() -> int:
     framework_root = pathlib.Path(__file__).resolve().parent.parent
-    parser = argparse.ArgumentParser(description="Verify StationKeeperWorkflow invariants across projects.")
-    parser.add_argument("--root", default=str(framework_root / "fixtures/pass-minimal"), help="Target project root path")
+    parser = argparse.ArgumentParser(description="Verify AiAgentWorkflow invariants across projects.")
+    parser.add_argument("--root", default=str(framework_root / FIXTURE_REL), help="Target project root path")
     parser.add_argument("--profile", default="", help="Optional path to profile.json")
     parser.add_argument("--task-id", default="VERIFY-001", help="Task ID recorded in json-out")
     parser.add_argument("--json-out", default="", help="Optional path to write JSON report")
     parser.add_argument("--skip-self-json", action="append", default=[], help="Relative evidence path being produced in this run")
-    parser.add_argument("--check-templates", action="store_true", help="Scan StationKeeperWorkflow templates/ and skills/ for business leakage")
-    parser.add_argument("--selftest", action="store_true", help="Run baseline + 6 negative fault-injection self-tests")
+    parser.add_argument("--check-templates", action="store_true", help="Scan framework/ and packages/ for business leakage")
+    parser.add_argument("--selftest", action="store_true", help="Run fault-injection self-tests and init simulations")
     args = parser.parse_args()
 
     if args.selftest:
