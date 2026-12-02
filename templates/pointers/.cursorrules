@@ -1,5 +1,0 @@
-# {{PROJECT_NAME}}（legacy Cursor 指针）
-
-先读 `AGENTS.md` 的 **§0.1 全局约束** 并核对 `Docs/Current/project-fingerprint.md`；完整体系见 `Docs/Architecture/00-station-keeper-system.md`。
-
-本文件只是指针，不复制规则；操作层必须与 §0.1 一致。
