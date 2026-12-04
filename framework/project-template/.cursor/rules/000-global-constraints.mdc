@@ -1,13 +1,14 @@
 ---
-description: {{PROJECT_NAME}} 全局约束入口
+description: {{PROJECT_NAME}} 全局约束与强制进场门禁
 alwaysApply: true
 ---
 
-# 全局约束（Cursor 指针）
+# 全局约束与强制进场门禁（Cursor 入口）
 
-本文件只是指针，不复制规则。
+> 本文件保持精简，不复制 `AGENTS.md` 正文，但以下**首轮进场门禁对开发、设计与只读研究同样强制**。
 
-1. 先读 `AGENTS.md`，尤其是 **§0.1 全局约束**。
-2. 核对 `Docs/Current/project-fingerprint.md` 并读 `Docs/Current/session-active.md`。
-3. 完整体系见 `Docs/Architecture/00-workflow-system.md`。
-4. 没有验收定义、没有证据等级，不要报“完成”。
+1. **先读档再回答**：依次读取 `AGENTS.md`、`Docs/Current/project-fingerprint.md`、`Docs/Current/session-active.md`、`Docs/Current/task-board.md`、`Docs/Current/agent-mailbox.md`。
+2. **首行必给「进场回执」**：
+   `[进场回执] 轨道: research/design/build | 已读: AGENTS/fingerprint/session-active/task-board/mailbox | 证据等级: E0-E4 | Claim: <任务ID或无>`
+3. **禁止以“只是只读问答/研究”跳过流程**：结构化研究走 `AGENTS.md §3.1`（R1–R4 门禁，产出落 `Docs/Research/`，无锁信箱号 `MSG-<Agent>-<HHMM>`）；开发走 `G0–G5`。
+4. **硬底线**：没有验收定义、没有证据等级，不要报“完成”。

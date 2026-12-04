@@ -54,6 +54,16 @@ DEFAULT_PROFILE: dict[str, Any] = {
     ],
     "task_board_file": "Docs/Current/task-board.md",
     "skill_md": ".opencode/skills/agent-workflow/SKILL.md",
+    "watch_paths": [
+        "src",
+        "Docs/Plans",
+        "Docs/Research",
+        "Docs/IterationLogs",
+    ],
+    "ledger_files": [
+        "Docs/Current/session-active.md",
+        "Docs/Current/task-board.md",
+    ],
     "review_doc_exclude_after_marker": {},
     "permission_fixtures": [
         ["edit", ".git/config", "deny"],
@@ -82,6 +92,7 @@ FORBIDDEN_TEMPLATE_TERMS = [
     "[REDACTED-PRIVATE-TERM]",
     "[REDACTED-PRIVATE-TERM]",
     "lxt15226996276",
+    "[REDACTED-PRIVATE-TERM]",
     "[REDACTED-PRIVATE-TERM]",
     "[REDACTED-PRIVATE-TERM]",
     "[REDACTED-PRIVATE-TERM]",
@@ -341,7 +352,11 @@ def verify_repo(
             if not hp:
                 continue
             checked_links += 1
-            if not (md.parent / hp).resolve().exists():
+            if hp.startswith("file:///"):
+                target_p = pathlib.Path(hp[len("file:///"):])
+                if not target_p.exists():
+                    broken_links.append({"file": rel, "href": href})
+            elif not (md.parent / hp).resolve().exists():
                 broken_links.append({"file": rel, "href": href})
     if broken_links:
         errors.append(f"broken markdown links: {broken_links}")
@@ -432,6 +447,25 @@ def verify_repo(
     if task_graph["cycles"]:
         errors.append(f"cyclic task dependencies in task board: {task_graph['cycles']}")
 
+    # 7. 未渲染占位符检查（正式接入项目不得残留 {{...}} 原始占位符）
+    placeholder_re = re.compile(r"\{\{[A-Z0-9_]+\}\}")
+    unrendered_placeholders: list[dict[str, str]] = []
+    placeholder_targets = [
+        "AGENTS.md",
+        "Docs/Current/project-fingerprint.md",
+        "Docs/Current/session-active.md",
+        "Docs/Architecture/project-conventions.md",
+    ]
+    for rel_p in placeholder_targets:
+        tp = root / rel_p
+        if not tp.exists():
+            continue
+        for lineno, line in enumerate(tp.read_text(encoding="utf-8").splitlines(), 1):
+            for m in placeholder_re.finditer(line):
+                unrendered_placeholders.append({"file": f"{rel_p}:{lineno}", "token": m.group(0)})
+    if unrendered_placeholders:
+        errors.append(f"unrendered template placeholders: {unrendered_placeholders}")
+
     return {
         "timestamp": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "root": str(root),
@@ -445,6 +479,7 @@ def verify_repo(
             "opencode_permissions": {"parsed": oc_parsed, "fixture_count": len(perm_fixtures), "fixture_failures": perm_failures},
             "evidence_paths": {"checked": ev_checked, "missing_or_empty": ev_missing, "invalid_json": ev_invalid_json},
             "task_graph": task_graph,
+            "unrendered_placeholders": unrendered_placeholders,
         },
         "errors": errors,
     }
@@ -460,6 +495,7 @@ def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
     scan_dirs = [
         framework_root / "framework",
         framework_root / "packages",
+        framework_root / "tools",
     ]
     checked_files = 0
     for d in scan_dirs:
@@ -468,9 +504,11 @@ def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
         for f in d.rglob("*"):
             if not f.is_file() or "__pycache__" in f.parts or f.suffix == ".pyc":
                 continue
+            rel = str(f.relative_to(framework_root)).replace("\\", "/")
+            if rel == "tools/verify_workflow.py":
+                continue
             checked_files += 1
             text = f.read_text(encoding="utf-8")
-            rel = str(f.relative_to(framework_root)).replace("\\", "/")
             for term in FORBIDDEN_TEMPLATE_TERMS:
                 if term.lower() in text.lower():
                     leaks.append({"file": rel, "term": term})
@@ -609,12 +647,14 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         drift = [k for k in DEFAULT_PROFILE if generic.get(k) != DEFAULT_PROFILE[k]]
         assert not drift, f"Case 10 failed: generic profile drift on keys {drift}"
 
-        # Case 11: Profile 扩展契约——每个 Profile 目录必须有 README.md，且 profile.json 的 name 与目录名一致
+        # Case 11: Profile 扩展契约——每个 Profile 目录必须有 README.md，且 name/watch_paths/ledger_files 齐全
         for prof_name in profile_names:
             pdir = framework_root / "framework/profiles" / prof_name
             pdata = json.loads((pdir / "profile.json").read_text(encoding="utf-8"))
             assert (pdir / "README.md").exists(), f"Case 11 failed: {prof_name}/README.md missing"
             assert pdata.get("name") == prof_name, f"Case 11 failed: {prof_name}/profile.json name={pdata.get('name')!r}"
+            assert pdata.get("watch_paths"), f"Case 11 failed: {prof_name}/profile.json missing watch_paths"
+            assert pdata.get("ledger_files"), f"Case 11 failed: {prof_name}/profile.json missing ledger_files"
 
         # Case 12: task-board.md 注入幽灵依赖（depends_on 指向不存在任务 ID）必须被拦截
         p_tb = repo / "Docs/Current/task-board.md"
@@ -633,9 +673,36 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         p_tb.write_text(orig_tb, encoding="utf-8")
         assert r13["exit_code"] == 1 and r13["checks"]["task_graph"]["cycles"], f"Case 13 failed: {r13}"
 
+        # Case 14: AGENTS.md 注入未渲染占位符 {{G0_COMMAND}} 必须被拦截
+        p_ag = repo / "AGENTS.md"
+        orig_ag = p_ag.read_text(encoding="utf-8")
+        p_ag.write_text(orig_ag + "\n构建命令：{{G0_COMMAND}}\n", encoding="utf-8")
+        r14 = verify_repo(repo, dict(DEFAULT_PROFILE))
+        p_ag.write_text(orig_ag, encoding="utf-8")
+        assert r14["exit_code"] == 1 and r14["checks"]["unrendered_placeholders"], f"Case 14 failed: {r14}"
+
+        # Case 15: --mode 差异化实例化 + --all-client-skills 安装验证
+        proj_learn = tmp_path / "init_learning_mode"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc15 = init_project.main([
+                "--target", str(proj_learn),
+                "--name", "LearnApp",
+                "--profile", "generic",
+                "--mode", "learning",
+                "--all-client-skills",
+                "--date", "2026-01-01",
+            ])
+        assert rc15 == 0, f"Case 15 failed: rc={rc15}"
+        assert (proj_learn / "Docs/Current/progress.md").exists(), "Case 15 failed: learning mode missing progress.md"
+        assert (proj_learn / "Docs/Current/agent-mailbox.md").exists(), "Case 15 failed: missing agent-mailbox.md"
+        assert (proj_learn / "Docs/Research/README.md").exists(), "Case 15 failed: missing Docs/Research/README.md"
+        assert (proj_learn / "Docs/Architecture/constraints/multi-agent-research-rigor.md").exists(), "Case 15 failed: missing constraint copy"
+        assert (proj_learn / ".cursor/skills/agent-workflow/SKILL.md").exists(), "Case 15 failed: missing .cursor/skills copy"
+        assert (proj_learn / ".claude/skills/agent-workflow/SKILL.md").exists(), "Case 15 failed: missing .claude/skills copy"
+
         print(
-            "[PASS] --selftest: baseline + 9 fault injections (incl. task DAG) + init simulation for "
-            f"{len(profile_names)} profiles ({', '.join(profile_names)}) + init conflict guard + profile contracts ALL PASSED"
+            "[PASS] --selftest: baseline + 10 fault injections (incl. task DAG & placeholders) + init simulation for "
+            f"{len(profile_names)} profiles ({', '.join(profile_names)}) + mode/client-skills + conflict guard + profile contracts ALL PASSED"
         )
         return 0
 

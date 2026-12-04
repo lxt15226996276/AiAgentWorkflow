@@ -50,7 +50,8 @@
 | **Codex** | `AGENTS.md` | `.agents/skills/` | 从 Git 根向上查找 `AGENTS.md`；初始化加 `--codex-skill-dir` |
 | **OpenCode** | `AGENTS.md` + `opencode.jsonc` | `.opencode/skills/` | 支持通过 `opencode.jsonc` 配置权限护栏与默认 Agent |
 | **Claude Code** | `CLAUDE.md`（指针 → `AGENTS.md`） | `.claude/skills/` | 薄指针引导读取 `AGENTS.md` 与 `session-active.md` |
-| **Cursor** | `.cursor/rules/000-global-constraints.mdc` + `.cursorrules` | `.cursor/skills/` | `alwaysApply: true` 自动注入指针 |
+| **Cursor** | `.cursor/rules/000-global-constraints.mdc` + `.cursorrules` | `.cursor/skills/` | `alwaysApply: true` 首轮可执行进场门禁（强制 `[进场回执]`） |
+| **DeepSeek Harness** | `AGENTS.md` + `Docs/Current/agent-mailbox.md` | `.agents/skills/` / 插件目录 | 首轮强制 `[进场回执]`；支持无锁文件信箱与 MCP 双轨协同 |
 | **Gemini CLI / Antigravity** | `GEMINI.md` / `AGENTS.md` | `.agents/skills/` | 指针指向同一份 `AGENTS.md` |
 | **Zed** | `.rules` | — | 指针引导读取 `AGENTS.md`（注意 `.rules` 优先级） |
 | **GitHub Copilot** | `.github/copilot-instructions.md` | — | 仓库级薄指针 |
@@ -379,4 +380,4 @@ python tools/verify_workflow.py --selftest
 
 ---
 
-*AiAgentWorkflow `v0.3.0` · MIT License · 最后更新：2026-12-02*
+*AiAgentWorkflow `v0.4.0` · MIT License · 最后更新：2026-12-04*

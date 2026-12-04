@@ -15,7 +15,8 @@
   "watch_paths": [
     "Assets",
     "src",
-    "Docs/Current"
+    "Docs/Current",
+    "Docs/Research"
   ],
   "ledger_files": [
     "Docs/Current/session-active.md"

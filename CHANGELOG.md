@@ -2,6 +2,20 @@
 
 All notable changes to **AiAgentWorkflow** will be documented in this file.
 
+## [0.4.0] - 2026-12-04
+
+### Added
+- **Mode × Track 二维正交解耦（打破“协作开发”钉死任务目标）**：`framework/project-template/AGENTS.md` 新增 §3.1 三条可混用作业轨道——`research`（只读研究/学习轨 R1–R4）、`design`（方案/契约轨 D1–D3）、`build`（开发/复刻轨 S/M/L + G0–G5）；项目 `Mode` 只管仓库边界与目录轻重，不再锁死任务类型。
+- **辅助研究严谨性五条铁律**：新增 `framework/constraints/multi-agent-research-rigor.md` 与 `framework/project-template/Docs/Research/README.md`，强制 Caller+Callee 双端实读、否定性结论附全仓 grep 证据、行号绑定原码符号、R3 独立校验盲抽结论段（支持攒批整检 Batch R3）以及源码事实（E1）与静态推演（`#待确认`）物理隔离。
+- **最低公约数无锁文件信箱**：新增 `framework/project-template/Docs/Current/agent-mailbox.md`，采用无锁消息号 `MSG-<Agent>-<HHMM>` 彻底消除多客户端并发写盘撞号问题。
+- **Mode 真实实例化与多客户端 Skill 安装**：新增 `framework/modes/manifests.json`，`tools/init_project.py` 按 `--mode` 真正创建专属目录/文件与推荐约束包（`Docs/Architecture/constraints/`），并新增 `--all-client-skills` / `--skill-dir` 支持同时安装到 `.opencode/skills`、`.agents/skills`、`.cursor/skills`、`.claude/skills`。
+- **母版自身宪法与下游差量升级检查**：新增母版根目录 `AGENTS.md` 与 `tools/diff_upgrade.py`（`aaw diff-upgrade --target <DIR>`）。
+- **门禁强化（`tools/verify_workflow.py`）**：新增未渲染 `{{...}}` 占位符拦截、`--check-templates` 扩展覆盖 `tools/`、`--selftest` 扩至 15 项（新增 Profile `watch_paths`/`ledger_files` 契约、占位符故障注入与 Mode/多客户端 Skill 实例化回归）。
+
+### Fixed
+- **堵死“薄指针被跳过”与“只读研究豁免”漏洞**：`.cursor/rules/000-global-constraints.mdc`、`CLAUDE.md`、`GEMINI.md`、`.cursorrules`、`.rules`、`.github/copilot-instructions.md` 升级为首轮可执行进场门禁，强制回复首行输出 `[进场回执]`。
+- **补齐 Profile 监听配置与防漏档绕过**：为 `generic` / `unity-2022` Profile 补齐 `watch_paths`（含 `Docs/Research`）与 `ledger_files`；`tools/session_ledger_check.py` 移除残留旧业务路径并改为优先检查主台账 `session-active.md`（防止仅改 `task-board.md` 掩盖漏交接）。
+
 ## [0.3.0] - 2026-12-02
 
 ### Changed (Breaking — Directory Restructure & Unified Naming)

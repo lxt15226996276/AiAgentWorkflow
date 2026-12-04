@@ -22,6 +22,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "init": ("tools/init_project.py", "初始化目标项目工作流骨架（含冲突保护）"),
     "verify": ("tools/verify_workflow.py", "运行机器门禁校验、模板泄漏扫描或 --selftest"),
     "ledger": ("tools/session_ledger_check.py", "运行会话首尾防漏档检查器"),
+    "diff-upgrade": ("tools/diff_upgrade.py", "只读比对下游项目与母版的版本及缺失模板差异"),
     "wiki-profile": ("packages/wiki-framework/tools/project_profiler.py", "只读探测目标项目画像并推荐 Wiki 档位"),
     "wiki-audit": ("packages/wiki-framework/tools/wiki_audit.py", "审计目标项目 Docs/wiki/ 结构、死链与源码行号"),
 }

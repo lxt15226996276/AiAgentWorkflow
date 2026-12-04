@@ -25,6 +25,16 @@
   ],
   "task_board_file": "Docs/Current/task-board.md",
   "skill_md": ".opencode/skills/agent-workflow/SKILL.md",
+  "watch_paths": [
+    "src",
+    "Docs/Plans",
+    "Docs/Research",
+    "Docs/IterationLogs"
+  ],
+  "ledger_files": [
+    "Docs/Current/session-active.md",
+    "Docs/Current/task-board.md"
+  ],
   "review_doc_exclude_after_marker": {},
   "permission_fixtures": [
     [

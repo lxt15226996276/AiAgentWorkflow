@@ -26,6 +26,7 @@
     "test",
     "Docs/Design",
     "Docs/Plans",
+    "Docs/Research",
     "Docs/IterationLogs"
   ],
   "ledger_files": [

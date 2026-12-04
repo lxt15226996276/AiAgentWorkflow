@@ -1,0 +1,63 @@
+{
+  "learning": {
+    "label": "学习 / 手敲练习型",
+    "summary": "极简学习模式：保留唯一课程源与学习红线（防代写/防进度漂移），默认按 `research` + `build` 轨道运行。",
+    "extra_dirs": [
+      "Docs/Research"
+    ],
+    "extra_files": {
+      "Docs/Current/progress.md": "# 学习进度表\n\n> 活文档：记录当前章节、源码练习锚点与未解疑问。\n\n| 章节/专题 | 状态 | 练习锚点/提交 | 核心疑问与收获 |\n|---|---|---|---|\n| 01-入门 | 待开始 | — | — |\n"
+    },
+    "recommended_constraints": [
+      "real-data-first",
+      "session-discipline",
+      "multi-agent-research-rigor"
+    ]
+  },
+  "prototype": {
+    "label": "从 0 到 1 原型孵化型",
+    "summary": "原型孵化模式：增配 `Docs/Design/` 承接调研与方案，快速验证核心闭环并保留覆盖契约。",
+    "extra_dirs": [
+      "Docs/Design",
+      "Docs/Research"
+    ],
+    "extra_files": {
+      "Docs/Design/README.md": "# 设计与调研目录（Docs/Design）\n\n> 存放原型设计稿、核心玩法/需求调研、素材与验收覆盖契约。\n"
+    },
+    "recommended_constraints": [
+      "real-data-first",
+      "solve-loop",
+      "session-discipline"
+    ]
+  },
+  "replicate": {
+    "label": "双仓复刻 / 深度学习全链路型",
+    "summary": "双仓复刻模式：参考蓝图仓严格只读；推荐按切片串联 `research（R1–R4 拆旧链路）→ design（D1–D3 冻结契约）→ build（G0–G5 切片复刻）`。",
+    "extra_dirs": [
+      "Docs/Research"
+    ],
+    "extra_files": {},
+    "recommended_constraints": [
+      "real-data-first",
+      "decouple-first",
+      "multi-agent-research-rigor",
+      "session-discipline"
+    ]
+  },
+  "brownfield": {
+    "label": "存量项目持续迭代型",
+    "summary": "存量项目模式：支持按需启用自适应 Wiki 知识库、临时层物理隔离与多 Agent 协作研究/开发双轨并行。",
+    "extra_dirs": [
+      "Docs/Research"
+    ],
+    "extra_files": {},
+    "recommended_constraints": [
+      "real-data-first",
+      "decouple-first",
+      "solve-loop",
+      "session-discipline",
+      "temp-layer-discipline",
+      "multi-agent-research-rigor"
+    ]
+  }
+}

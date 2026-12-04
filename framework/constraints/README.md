@@ -9,3 +9,4 @@
 | [`solve-loop.md`](solve-loop.md) | 所有项目 | 现状实查 → 方案论证 → 最小落地 → 独立验证 → 风险评估 → 归档止损 |
 | [`session-discipline.md`](session-discipline.md) | 所有项目 | 开场读档、单意图闭环、自动回写、supersede 消除并列矛盾、防漏档成对机检 |
 | [`temp-layer-discipline.md`](temp-layer-discipline.md) | 迭代/演示/活动类项目 | 改动出生即打标；临时层三要件（开关/守卫/回退清单）；修复与临时层物理隔离 |
+| [`multi-agent-research-rigor.md`](multi-agent-research-rigor.md) | 所有多 Agent 协作/研究项目 | 辅助研究严谨性五条铁律（Caller+Callee 双端实读、否定结论 grep 实证、盲抽 §5 校验）+ 无锁防撞号信箱 `MSG-<Agent>-<HHMM>` |

@@ -27,10 +27,10 @@ from typing import Any
 DEFAULT_WATCH = [
     "src",
     "Assets/Scripts",
-    "[REDACTED-PRIVATE-TERM]",
     "js",
     "h5",
     "Docs/Plans",
+    "Docs/Research",
     "Docs/IterationLogs",
 ]
 
@@ -104,8 +104,13 @@ def run_check(root: pathlib.Path, mode: str) -> tuple[int, list[str]]:
     ledger_set.add(MARKER_REL)
 
     lines: list[str] = []
+    primary_ledger = root / "Docs/Current/session-active.md"
     existing_ledgers = [root / x for x in ledger_files if (root / x).exists()]
-    ledger_mtime = max((p.stat().st_mtime for p in existing_ledgers), default=0.0)
+    if primary_ledger.exists():
+        # 主台账 session-active.md 必须跟进，不能仅靠改动 task-board.md 掩盖漏写交接
+        ledger_mtime = primary_ledger.stat().st_mtime
+    else:
+        ledger_mtime = max((p.stat().st_mtime for p in existing_ledgers), default=0.0)
     work_mtime, top_hits = newest_mtime(root, watch_paths, ignore_rels=ledger_set)
 
     if mode == "start":
