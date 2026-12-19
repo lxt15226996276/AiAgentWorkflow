@@ -349,6 +349,14 @@ def git_head_sha(root: pathlib.Path) -> str:
         return "unknown"
 
 
+def _norm_rel_path(p: str) -> str:
+    """安全规范化相对路径（仅去除前导 ./ 与多余斜杠，绝不使用 lstrip('./') 误剥 .Docs 等隐藏目录前缀）。"""
+    s = p.replace("\\", "/").strip()
+    while s.startswith("./"):
+        s = s[2:]
+    return s.lstrip("/")
+
+
 def verify_repo(
     root: pathlib.Path,
     profile: dict[str, Any],
@@ -357,8 +365,8 @@ def verify_repo(
     allowed_self_json: str = "",
 ) -> dict[str, Any]:
     errors: list[str] = []
-    raw_ignore = {p.replace("\\", "/").lstrip("./") for p in (ignore_evidence_paths or set()) if p}
-    allowed_norm = allowed_self_json.replace("\\", "/").lstrip("./") if allowed_self_json else ""
+    raw_ignore = {_norm_rel_path(p) for p in (ignore_evidence_paths or set()) if p}
+    allowed_norm = _norm_rel_path(allowed_self_json) if allowed_self_json else ""
     unauthorized_skips = sorted(p for p in raw_ignore if p != allowed_norm)
     ignore_ev = {p for p in raw_ignore if p == allowed_norm} if allowed_norm else set()
     if unauthorized_skips:
@@ -844,10 +852,17 @@ def run_selftest(framework_root: pathlib.Path) -> int:
             p_ev.write_text(json.dumps(payload), encoding="utf-8")
             r16 = verify_repo(repo, dict(DEFAULT_PROFILE))
             assert r16["exit_code"] == 1 and r16["checks"]["evidence_paths"]["invalid_json"], f"Case 16.{b_idx} failed: {payload}"
-        # Case 16b: 失败 JSON 不能仅靠 --skip-self-json（未配匹配 --json-out）洗白返 0
+        # Case 16b/c: 失败 JSON 不能靠 --skip-self-json（未配匹配 --json-out，或误把 .Docs 当 Docs）洗白返 0
         p_ev.write_text(json.dumps(dict(base_ev, exit_code=1)), encoding="utf-8")
         r16b = verify_repo(repo, dict(DEFAULT_PROFILE), ignore_evidence_paths={"Docs/Current/evidence/bootstrap/verify.json"})
         assert r16b["exit_code"] == 1 and r16b["coverage"]["skipped_required"], f"Case 16b failed: {r16b}"
+        r16c = verify_repo(
+            repo,
+            dict(DEFAULT_PROFILE),
+            ignore_evidence_paths={"Docs/Current/evidence/bootstrap/verify.json"},
+            allowed_self_json=".Docs/Current/evidence/bootstrap/verify.json",
+        )
+        assert r16c["exit_code"] == 1 and r16c["coverage"]["skipped_required"], f"Case 16c (.Docs bypass) failed: {r16c}"
         p_ev.write_text(orig_ev, encoding="utf-8")
 
         # Case 17: init_project 遇到缺失 recommended_constraints 必须在写盘前报错
