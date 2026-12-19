@@ -21,6 +21,7 @@ import datetime
 import hashlib
 import io
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -79,28 +80,44 @@ DEFAULT_PROFILE: dict[str, Any] = {
     ],
 }
 
-FORBIDDEN_TEMPLATE_TERMS = [
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "4.6.9",
-    "D:\\C_Storage",
-    "[REDACTED-PRIVATE-TERM]",
-    "D:\\SofatWare",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "lxt15226996276",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-    "[REDACTED-PRIVATE-TERM]",
-]
+# 内置仅保留零私密通用结构模式（个人绝对路径 / 令牌）；私有项目禁用词一律外置到 gitignored
+# `local/forbidden-terms.local.txt` 或经 `--forbidden-terms-file` / `AAW_FORBIDDEN_TERMS_FILE` 注入。
+_WIN_USER_PATH_RE = r"[A-Za-z]:" + r"[\\/]+" + "Users" + r"[\\/]"
+_NIX_USER_PATH_RE = r"/(?:Users|home)/[A-Za-z0-9._-]+/"
+_SECRET_TOKEN_RE = r"(?:ghp|gho|github_pat)_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}"
+BUILTIN_LEAK_RE = re.compile(f"{_WIN_USER_PATH_RE}|{_NIX_USER_PATH_RE}|{_SECRET_TOKEN_RE}")
+FORBIDDEN_TEMPLATE_TERMS: list[str] = []
+LOCAL_FORBIDDEN_TERMS_REL = "local/forbidden-terms.local.txt"
+
+
+def load_forbidden_terms(framework_root: pathlib.Path, extra_file: str = "", extra_terms: list[str] | None = None) -> list[str]:
+    terms: list[str] = list(FORBIDDEN_TEMPLATE_TERMS)
+    candidates: list[pathlib.Path] = []
+    if extra_file:
+        candidates.append(pathlib.Path(extra_file).expanduser().resolve())
+    env_file = os.environ.get("AAW_FORBIDDEN_TERMS_FILE", "").strip()
+    if env_file:
+        candidates.append(pathlib.Path(env_file).expanduser().resolve())
+    default_local = framework_root / LOCAL_FORBIDDEN_TERMS_REL
+    if default_local.is_file():
+        candidates.append(default_local)
+    for fp in candidates:
+        if not fp.is_file():
+            raise FileNotFoundError(f"forbidden terms file not found: {fp}")
+        for raw_line in fp.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if line and not line.startswith("#"):
+                terms.append(line)
+    if extra_terms:
+        terms.extend(t.strip() for t in extra_terms if t and t.strip())
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for t in terms:
+        low = t.lower()
+        if low not in seen:
+            seen.add(low)
+            deduped.append(t)
+    return deduped
 
 
 def strip_jsonc_comments(text: str) -> str:
@@ -163,7 +180,12 @@ def extract_agents_sections(agents_text: str) -> set[str]:
     return sections
 
 
-def validate_evidence_json(path: pathlib.Path) -> list[str]:
+def _is_strict_int(val: Any) -> bool:
+    """严格整数判断：拒绝 bool（True/False 是 int 子类）与 float（0.0 == 0）。"""
+    return type(val) is int
+
+
+def validate_evidence_json(path: pathlib.Path, require_coverage: bool = False) -> list[str]:
     issues: list[str] = []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -175,8 +197,9 @@ def validate_evidence_json(path: pathlib.Path) -> list[str]:
     for key in ("task_id", "timestamp", "evidence_level", "exit_code", "commands"):
         if key not in data:
             issues.append(f"{path.name}: missing required key '{key}'")
-    if data.get("exit_code") != 0:
-        issues.append(f"{path.name}: exit_code is {data.get('exit_code')!r}, expected 0")
+    top_ec = data.get("exit_code")
+    if not _is_strict_int(top_ec) or top_ec != 0:
+        issues.append(f"{path.name}: exit_code must be strict int 0, got {top_ec!r} ({type(top_ec).__name__})")
     cmds = data.get("commands")
     if not isinstance(cmds, list) or not cmds:
         issues.append(f"{path.name}: 'commands' must be a non-empty list")
@@ -188,8 +211,28 @@ def validate_evidence_json(path: pathlib.Path) -> list[str]:
             for ck in ("command", "cwd", "exit_code"):
                 if ck not in item:
                     issues.append(f"{path.name}: commands[{idx}] missing '{ck}'")
-            if item.get("exit_code") != 0:
-                issues.append(f"{path.name}: commands[{idx}].exit_code={item.get('exit_code')!r}")
+            if "command" in item and (not isinstance(item.get("command"), str) or not item["command"].strip()):
+                issues.append(f"{path.name}: commands[{idx}].command must be non-empty string")
+            if "cwd" in item and (not isinstance(item.get("cwd"), str) or not item["cwd"].strip()):
+                issues.append(f"{path.name}: commands[{idx}].cwd must be non-empty string")
+            cec = item.get("exit_code")
+            if not _is_strict_int(cec) or cec != 0:
+                issues.append(f"{path.name}: commands[{idx}].exit_code must be strict int 0, got {cec!r} ({type(cec).__name__})")
+
+    if require_coverage or "coverage" in data:
+        cov = data.get("coverage")
+        if not isinstance(cov, dict):
+            issues.append(f"{path.name}: 'coverage' must be an object with executed/compared >= 1")
+        else:
+            for ck in ("executed", "compared"):
+                val = cov.get(ck)
+                if not _is_strict_int(val) or val < 1:
+                    issues.append(f"{path.name}: coverage.{ck} must be strict int >= 1, got {val!r}")
+            if "skipped" in cov and not isinstance(cov.get("skipped"), list):
+                issues.append(f"{path.name}: coverage.skipped must be a list")
+            sk_req = cov.get("skipped_required", [])
+            if not isinstance(sk_req, list) or sk_req:
+                issues.append(f"{path.name}: coverage.skipped_required must be empty list, got {sk_req!r}")
     return issues
 
 
@@ -472,6 +515,12 @@ def verify_repo(
         "profile": profile.get("name", "generic"),
         "evidence_level": "E2",
         "exit_code": 0 if not errors else 1,
+        "coverage": {
+            "executed": 7,
+            "compared": len(req_files) + checked_links + checked_sec_refs + len(perm_fixtures) + len(ev_checked) + 1,
+            "skipped": sorted(ignore_ev),
+            "skipped_required": [],
+        },
         "checks": {
             "required_files": {"total": len(req_files), "missing": missing_files, "details": file_status},
             "markdown_links": {"checked": checked_links, "broken": broken_links},
@@ -489,29 +538,56 @@ TEMPLATE_OPENCODE_REL = "framework/project-template/opencode.jsonc"
 FIXTURE_REL = "tests/fixtures/pass-minimal"
 
 
-def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
-    """校验框架仓自身的 framework/（模板、Skill、模式、约束、Profile）与 packages/ 无特定业务项目泄漏，且模板 opencode.jsonc 可解析。"""
+def _scan_paths_for_leaks(
+    framework_root: pathlib.Path,
+    targets: list[pathlib.Path],
+    terms: list[str],
+) -> tuple[int, list[dict[str, str]]]:
     leaks: list[dict[str, str]] = []
+    checked_files = 0
+    seen_files: set[pathlib.Path] = set()
+    for target in targets:
+        if not target.exists():
+            continue
+        files = [target] if target.is_file() else list(target.rglob("*"))
+        for f in files:
+            if not f.is_file() or "__pycache__" in f.parts or ".git" in f.parts or f.suffix == ".pyc":
+                continue
+            rf = f.resolve()
+            if rf in seen_files:
+                continue
+            seen_files.add(rf)
+            rel = str(f.relative_to(framework_root)).replace("\\", "/")
+            if rel == LOCAL_FORBIDDEN_TERMS_REL:
+                continue
+            checked_files += 1
+            try:
+                text = f.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            low = text.lower()
+            for term in terms:
+                if term.lower() in low:
+                    leaks.append({"file": rel, "term": term})
+            m = BUILTIN_LEAK_RE.search(text)
+            if m:
+                leaks.append({"file": rel, "term": f"builtin_pattern:{m.group(0)}"})
+    return checked_files, leaks
+
+
+def check_templates_clean(
+    framework_root: pathlib.Path,
+    extra_terms: list[str] | None = None,
+    extra_terms_file: str = "",
+) -> dict[str, Any]:
+    """校验框架仓自身的 framework/（模板、Skill、模式、约束、Profile）、packages/ 与 tools/ 无特定业务/个人路径泄漏，且模板 opencode.jsonc 可解析。"""
+    terms = load_forbidden_terms(framework_root, extra_file=extra_terms_file, extra_terms=extra_terms)
     scan_dirs = [
         framework_root / "framework",
         framework_root / "packages",
         framework_root / "tools",
     ]
-    checked_files = 0
-    for d in scan_dirs:
-        if not d.exists():
-            continue
-        for f in d.rglob("*"):
-            if not f.is_file() or "__pycache__" in f.parts or f.suffix == ".pyc":
-                continue
-            rel = str(f.relative_to(framework_root)).replace("\\", "/")
-            if rel == "tools/verify_workflow.py":
-                continue
-            checked_files += 1
-            text = f.read_text(encoding="utf-8")
-            for term in FORBIDDEN_TEMPLATE_TERMS:
-                if term.lower() in text.lower():
-                    leaks.append({"file": rel, "term": term})
+    checked_files, leaks = _scan_paths_for_leaks(framework_root, scan_dirs, terms)
 
     oc_tpl = framework_root / TEMPLATE_OPENCODE_REL
     oc_ok = False
@@ -529,9 +605,37 @@ def check_templates_clean(framework_root: pathlib.Path) -> dict[str, Any]:
         "framework_root": str(framework_root),
         "exit_code": 0 if ok else 1,
         "checked_files": checked_files,
+        "forbidden_terms_count": len(terms),
         "template_leaks": leaks,
         "templates_opencode_jsonc_valid": oc_ok,
         "templates_opencode_jsonc_error": oc_err,
+    }
+
+
+def check_repo_leaks(
+    framework_root: pathlib.Path,
+    extra_terms: list[str] | None = None,
+    extra_terms_file: str = "",
+) -> dict[str, Any]:
+    """全仓脱敏扫描：覆盖根目录 CHANGELOG/README/CONTRIBUTING、docs/、framework/、packages/、tools/（含本脚本自身）与 tests/。"""
+    terms = load_forbidden_terms(framework_root, extra_file=extra_terms_file, extra_terms=extra_terms)
+    targets = [
+        *sorted(framework_root.glob("*.md")),
+        framework_root / "pyproject.toml",
+        framework_root / "docs",
+        framework_root / "framework",
+        framework_root / "packages",
+        framework_root / "tools",
+        framework_root / "tests",
+    ]
+    checked_files, leaks = _scan_paths_for_leaks(framework_root, targets, terms)
+    return {
+        "timestamp": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "framework_root": str(framework_root),
+        "exit_code": 0 if not leaks else 1,
+        "checked_files": checked_files,
+        "forbidden_terms_count": len(terms),
+        "repo_leaks": leaks,
     }
 
 
@@ -588,15 +692,21 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         p_oc.write_text(orig_oc, encoding="utf-8")
         assert r5["exit_code"] == 1 and any(f["resource"] == "dist/app.js" for f in r5["checks"]["opencode_permissions"]["fixture_failures"]), f"Case 5 failed: {r5}"
 
-        # Case 6: 框架模板注入业务词泄漏（必须被 check_templates_clean 拦截）
+        # Case 6: 框架模板与全仓扫描阳性对照（纯虚构业务词注入 CHANGELOG / framework / tools 必须全部拦截）
         fw_copy = tmp_path / "fw"
         shutil.copytree(framework_root / "framework", fw_copy / "framework")
-        r6_clean = check_templates_clean(fw_copy)
+        shutil.copy2(framework_root / "CHANGELOG.md", fw_copy / "CHANGELOG.md")
+        synthetic_secret = "AcmeSecretProj_XYZ"
+        r6_clean = check_templates_clean(fw_copy, extra_terms=[synthetic_secret])
         assert r6_clean["exit_code"] == 0, f"Clean template scan failed: {r6_clean}"
         p_tpl = fw_copy / "framework/project-template/AGENTS.md"
-        p_tpl.write_text(p_tpl.read_text(encoding="utf-8") + "\n[REDACTED-PRIVATE-TERM] leak\n", encoding="utf-8")
-        r6_leak = check_templates_clean(fw_copy)
+        p_tpl.write_text(p_tpl.read_text(encoding="utf-8") + f"\n{synthetic_secret} leak\n", encoding="utf-8")
+        r6_leak = check_templates_clean(fw_copy, extra_terms=[synthetic_secret])
         assert r6_leak["exit_code"] == 1 and r6_leak["template_leaks"], f"Case 6 failed: {r6_leak}"
+        p_cl = fw_copy / "CHANGELOG.md"
+        p_cl.write_text(p_cl.read_text(encoding="utf-8") + f"\n{synthetic_secret} changelog leak\n", encoding="utf-8")
+        r6_repo = check_repo_leaks(fw_copy, extra_terms=[synthetic_secret])
+        assert r6_repo["exit_code"] == 1 and any(x["file"] == "CHANGELOG.md" for x in r6_repo["repo_leaks"]), f"Case 6b failed: {r6_repo}"
 
         # Case 7: 未在任务清单登记的孤立空 evidence JSON 也必须被拦截
         dangling = repo / "Docs/Current/evidence/unregistered/verify.json"
@@ -625,6 +735,7 @@ def run_selftest(framework_root: pathlib.Path) -> int:
                 "timestamp": "2026-01-01T00:00:00+08:00",
                 "evidence_level": "E2",
                 "exit_code": 0,
+                "coverage": {"executed": 1, "compared": 1, "skipped": [], "skipped_required": []},
                 "commands": [{"command": "verify_workflow.py", "cwd": str(proj), "exit_code": 0}],
             }), encoding="utf-8")
             r8 = verify_repo(proj, load_profile(str(proj / "workflow.profile.json")))
@@ -700,9 +811,88 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         assert (proj_learn / ".cursor/skills/agent-workflow/SKILL.md").exists(), "Case 15 failed: missing .cursor/skills copy"
         assert (proj_learn / ".claude/skills/agent-workflow/SKILL.md").exists(), "Case 15 failed: missing .claude/skills copy"
 
+        # Case 16: 证据 JSON 严格类型反证（bool False / float 0.0 / 空 commands / 空白 command / coverage=0 / skipped_required 非空）
+        base_ev = {
+            "task_id": "T-16",
+            "timestamp": "2026-01-01T00:00:00+08:00",
+            "evidence_level": "E2",
+            "exit_code": 0,
+            "coverage": {"executed": 1, "compared": 1, "skipped": [], "skipped_required": []},
+            "commands": [{"command": "pytest", "cwd": ".", "exit_code": 0}],
+        }
+        bad_payloads = [
+            dict(base_ev, exit_code=False),
+            dict(base_ev, exit_code=0.0),
+            dict(base_ev, commands=[]),
+            dict(base_ev, commands=[{"command": "pytest", "cwd": ".", "exit_code": False}]),
+            dict(base_ev, commands=[{"command": "pytest", "cwd": ".", "exit_code": 0.0}]),
+            dict(base_ev, commands=[{"command": "   ", "cwd": ".", "exit_code": 0}]),
+            dict(base_ev, commands=[{"command": "pytest", "cwd": "", "exit_code": 0}]),
+            dict(base_ev, coverage={"executed": 0, "compared": 1, "skipped": [], "skipped_required": []}),
+            dict(base_ev, coverage={"executed": 1, "compared": 0, "skipped": [], "skipped_required": []}),
+            dict(base_ev, coverage={"executed": 1, "compared": 1, "skipped": ["a"], "skipped_required": ["a"]}),
+        ]
+        for b_idx, payload in enumerate(bad_payloads):
+            p_ev.write_text(json.dumps(payload), encoding="utf-8")
+            r16 = verify_repo(repo, dict(DEFAULT_PROFILE))
+            assert r16["exit_code"] == 1 and r16["checks"]["evidence_paths"]["invalid_json"], f"Case 16.{b_idx} failed: {payload}"
+        p_ev.write_text(orig_ev, encoding="utf-8")
+
+        # Case 17: init_project 遇到缺失 recommended_constraints 必须在写盘前报错
+        orig_cdir = init_project.CONSTRAINTS_DIR
+        try:
+            init_project.CONSTRAINTS_DIR = tmp_path / "empty_constraints"
+            init_project.CONSTRAINTS_DIR.mkdir()
+            failed_missing_c = False
+            try:
+                init_project.plan_copies([".opencode/skills"], [], {"label": "replicate", "recommended_constraints": ["no-such-constraint"]})
+            except SystemExit:
+                failed_missing_c = True
+            assert failed_missing_c, "Case 17 failed: missing constraint did not raise SystemExit"
+        finally:
+            init_project.CONSTRAINTS_DIR = orig_cdir
+
+        # Case 18: session_ledger_check 默认严格只读（stale 时返回 2 且不写 .ledger-pending.md；--write-marker 才写）
+        import session_ledger_check  # noqa: E402
+        sl_proj = tmp_path / "sl_proj"
+        (sl_proj / "Docs/Current").mkdir(parents=True)
+        (sl_proj / "src").mkdir()
+        sa = sl_proj / "Docs/Current/session-active.md"
+        sa.write_text("# active\n", encoding="utf-8")
+        os.utime(sa, (1700000000, 1700000000))
+        sf = sl_proj / "src/app.py"
+        sf.write_text("x = 1\n", encoding="utf-8")
+        os.utime(sf, (1700000100, 1700000100))
+        rc_ro, _ = session_ledger_check.run_check(sl_proj, "end", write_marker=False)
+        assert rc_ro == 2 and not (sl_proj / session_ledger_check.MARKER_REL).exists(), "Case 18a failed: default read-only wrote marker"
+        rc_wm, _ = session_ledger_check.run_check(sl_proj, "end", write_marker=True)
+        assert rc_wm == 2 and (sl_proj / session_ledger_check.MARKER_REL).exists(), "Case 18b failed: --write-marker did not write marker"
+
+        # Case 19: project_profiler 区分 docs_only / small_code / empty
+        sys.path.insert(0, str(framework_root / "packages/wiki-framework/tools"))
+        import project_profiler  # noqa: E402
+        docs_dir = tmp_path / "docs_only_repo"
+        docs_dir.mkdir()
+        (docs_dir / "README.md").write_text("# Docs\n", encoding="utf-8")
+        pr_docs = project_profiler.profile_project(docs_dir)
+        assert pr_docs["material_type"] == "docs_only" and pr_docs["recommended_wiki_tier"] == "skip", pr_docs
+        small_dir = tmp_path / "small_code_repo"
+        small_dir.mkdir()
+        (small_dir / "a.py").write_text("print(1)\n", encoding="utf-8")
+        pr_small = project_profiler.profile_project(small_dir)
+        assert pr_small["material_type"] == "small_code" and pr_small["recommended_wiki_tier"] == "skip", pr_small
+
+        # Case 20: CLI 子进程退出码回归（合法 --check-repo-leaks 退出 0；坏根目录退出非 0）
+        r_cli_ok = subprocess.run([sys.executable, "-I", "-B", str(pathlib.Path(__file__).resolve()), "--check-repo-leaks"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        assert r_cli_ok.returncode == 0, f"Case 20a failed: rc={r_cli_ok.returncode}"
+        r_cli_bad = subprocess.run([sys.executable, "-I", "-B", str(pathlib.Path(__file__).resolve()), "--root", str(tmp_path / "nonexistent")],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        assert r_cli_bad.returncode != 0, f"Case 20b failed: rc={r_cli_bad.returncode}"
+
         print(
-            "[PASS] --selftest: baseline + 10 fault injections (incl. task DAG & placeholders) + init simulation for "
-            f"{len(profile_names)} profiles ({', '.join(profile_names)}) + mode/client-skills + conflict guard + profile contracts ALL PASSED"
+            "[PASS] --selftest: baseline + 20 fault/regression cases (strict int/coverage, positive-control leak scan, "
+            f"init missing-constraint guard, read-only ledger, profiler docs_only, CLI exit codes, {len(profile_names)} profiles) ALL PASSED"
         )
         return 0
 
@@ -715,14 +905,20 @@ def main() -> int:
     parser.add_argument("--task-id", default="VERIFY-001", help="Task ID recorded in json-out")
     parser.add_argument("--json-out", default="", help="Optional path to write JSON report")
     parser.add_argument("--skip-self-json", action="append", default=[], help="Relative evidence path being produced in this run")
-    parser.add_argument("--check-templates", action="store_true", help="Scan framework/ and packages/ for business leakage")
+    parser.add_argument("--forbidden-terms-file", default="", help="Optional path to private forbidden-terms list (one per line)")
+    parser.add_argument("--check-templates", action="store_true", help="Scan framework/, packages/, tools/ for leakage")
+    parser.add_argument("--check-repo-leaks", action="store_true", help="Scan entire repo (incl. CHANGELOG/README/docs/tests/tools) for leakage")
     parser.add_argument("--selftest", action="store_true", help="Run fault-injection self-tests and init simulations")
     args = parser.parse_args()
 
     if args.selftest:
         return run_selftest(framework_root)
     if args.check_templates:
-        res = check_templates_clean(framework_root)
+        res = check_templates_clean(framework_root, extra_terms_file=args.forbidden_terms_file)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return int(res["exit_code"])
+    if args.check_repo_leaks:
+        res = check_repo_leaks(framework_root, extra_terms_file=args.forbidden_terms_file)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return int(res["exit_code"])
 

@@ -1,6 +1,21 @@
 # Changelog
 
 All notable changes to **AiAgentWorkflow** will be documented in this file.
+## [0.4.1] - 2026-12-20
+
+### Added
+- **`replicate` 模式 §4 可视化基线与评审维度归属**（由高保真复刻纯色底板事故复盘沉淀）：被复刻物必须有原版渲染参照图；多轨终审维度并集必须覆盖用户可见面；妥协披露=移交裁决；放行范围=取证范围；失败即门禁（指向 AgentUiUxFramework `R1_SpritelessOpaquePlates`）。
+- **新约束包 `framework/constraints/replication-fidelity.md`**：复刻保真六条——可视化基线先行 / 美术来源白名单 / 评审维度并集 / 放行范围=取证范围 / 失败即门禁 / 源头取证双交付（静+动联采）。
+- **全仓防泄漏门禁 `--check-repo-leaks`**：扫描 `CHANGELOG.md`、`README*`、`docs/`、`framework/`、`packages/`、`tools/`（含 `verify_workflow.py` 自身）与 `tests/`，支持外置 gitignored `local/forbidden-terms.local.txt` 与 `--forbidden-terms-file` 注入私有禁用词。
+
+### Fixed
+- **证据 JSON 严格类型与覆盖率校验（`tools/verify_workflow.py`）**：拦截 `bool`（`False`）与 `float`（`0.0`）冒充整数退出码 `0`、空白 `command`/`cwd` 及空 `commands`；输出并校验 `coverage`（`executed >= 1`、`compared >= 1`、`skipped_required == []`）。
+- **初始化缺失约束静默跳过（`tools/init_project.py`）**：`manifests.json` 声明的推荐约束文件若缺失，写盘前直接报错退出非 0。
+- **防漏档检查默认只读（`tools/session_ledger_check.py`）**：默认运行不写入/删除 `.ledger-pending.md`，仅显式传 `--write-marker` 时落盘标记文件。
+- **纯文档仓画像纠偏（`packages/wiki-framework/tools/project_profiler.py`）**：显式区分 `docs_only`（0 源码 + 有文档）、`small_code`（1–9 源码）、`empty` 与 `code` 四类 `material_type`，不再将纯文档仓笼统标为“新建/空仓”。
+- **版本号对齐**：`VERSION` 与 `pyproject.toml` 统一至 `0.4.1`。
+
+
 
 ## [0.4.0] - 2026-12-04
 

@@ -97,7 +97,7 @@ def fmt_ts(ts: float) -> str:
     return datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def run_check(root: pathlib.Path, mode: str) -> tuple[int, list[str]]:
+def run_check(root: pathlib.Path, mode: str, write_marker: bool = False) -> tuple[int, list[str]]:
     watch_paths, ledger_files = load_config(root)
     marker = root / MARKER_REL
     ledger_set = {x.replace("\\", "/") for x in ledger_files}
@@ -116,8 +116,11 @@ def run_check(root: pathlib.Path, mode: str) -> tuple[int, list[str]]:
     if mode == "start":
         if marker.exists():
             if ledger_mtime > marker.stat().st_mtime:
-                marker.unlink(missing_ok=True)
-                lines.append("[session-ledger] 已检测到台账已补写，自动清除待补档标记。")
+                if write_marker:
+                    marker.unlink(missing_ok=True)
+                    lines.append("[session-ledger] 已检测到台账已补写，自动清除待补档标记。")
+                else:
+                    lines.append("[session-ledger] 已检测到台账已补写（只读模式，未删除待补档标记；加 --write-marker 可自动清除）。")
                 return 0, lines
             lines.append("[session-ledger] 拦截提醒：上一班存在未回写台账记录，请先核对并更新 Docs/Current/session-active.md。")
             lines.append(marker.read_text(encoding="utf-8").strip())
@@ -129,40 +132,44 @@ def run_check(root: pathlib.Path, mode: str) -> tuple[int, list[str]]:
 
     # mode == "end"
     if work_mtime > ledger_mtime + 2.0:
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        body = [
-            "# 待补档标记（session-ledger-check 自动生成）",
-            "",
-            f"- 检测时间：{fmt_ts(datetime.datetime.now().timestamp())}",
-            f"- 工程最新改动：{fmt_ts(work_mtime)}",
-            f"- 台账最新更新：{fmt_ts(ledger_mtime) if ledger_mtime else '无台账文件'}",
-            "- 最近改动文件：",
-        ]
-        for ts, rel in top_hits:
-            body.append(f"  - `{rel}` ({fmt_ts(ts)})")
-        marker.write_text("\n".join(body) + "\n", encoding="utf-8")
-        lines.append(f"[session-ledger] 警告：工程改动晚于台账更新，已写入 {MARKER_REL}。请在交班前更新台账。")
+        if write_marker:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            body = [
+                "# 待补档标记（session-ledger-check 自动生成）",
+                "",
+                f"- 检测时间：{fmt_ts(datetime.datetime.now().timestamp())}",
+                f"- 工程最新改动：{fmt_ts(work_mtime)}",
+                f"- 台账最新更新：{fmt_ts(ledger_mtime) if ledger_mtime else '无台账文件'}",
+                "- 最近改动文件：",
+            ]
+            for ts, rel in top_hits:
+                body.append(f"  - `{rel}` ({fmt_ts(ts)})")
+            marker.write_text("\n".join(body) + "\n", encoding="utf-8")
+            lines.append(f"[session-ledger] 警告：工程改动晚于台账更新，已写入 {MARKER_REL}。请在交班前更新台账。")
+        else:
+            lines.append(f"[session-ledger] 警告（只读模式）：工程改动({fmt_ts(work_mtime)})晚于台账({fmt_ts(ledger_mtime) if ledger_mtime else '无台账文件'})，未落盘标记；加 --write-marker 可写 {MARKER_REL}。")
         return 2, lines
 
-    if marker.exists():
+    if marker.exists() and write_marker:
         marker.unlink(missing_ok=True)
     lines.append("[session-ledger] OK：台账更新不早于工程改动。")
     return 0, lines
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="AiAgentWorkflow 会话防漏档检查器")
     parser.add_argument("--root", default=".", help="目标项目根目录")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--start", action="store_true", help="会话开场检查")
     group.add_argument("--end", action="store_true", help="会话收尾检查")
+    parser.add_argument("--write-marker", action="store_true", help="显式允许写入或清理 Docs/Current/.ledger-pending.md（默认严格只读）")
     parser.add_argument("--codex-json", default="", help="Codex hook 输出模式（SessionStart / SessionEnd）")
     parser.add_argument("--zcode-json", action="store_true", help="ZCode hook JSON 输出模式")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     root = pathlib.Path(args.root).resolve()
     mode = "start" if args.start else "end"
-    code, lines = run_check(root, mode)
+    code, lines = run_check(root, mode, write_marker=bool(args.write_marker))
 
     if args.zcode_json:
         if lines:

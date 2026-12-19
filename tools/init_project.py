@@ -96,8 +96,11 @@ def plan_copies(
                     plan.append((src, f"{sr}/{skill}/{src.relative_to(sdir).as_posix()}"))
     for cname in mode_cfg.get("recommended_constraints", []):
         cfile = CONSTRAINTS_DIR / f"{cname}.md"
-        if cfile.is_file():
-            plan.append((cfile, f"Docs/Architecture/constraints/{cname}.md"))
+        if not cfile.is_file():
+            raise SystemExit(
+                f"[init] missing recommended constraint file '{cfile.name}' referenced by mode '{mode_cfg.get('label', '')}'"
+            )
+        plan.append((cfile, f"Docs/Architecture/constraints/{cname}.md"))
     return plan
 
 

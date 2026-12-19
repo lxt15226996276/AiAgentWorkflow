@@ -79,6 +79,8 @@ EXT_LANG = {
     ".nani": "Naninovel",
 }
 
+DOC_EXTS = {".md", ".rst", ".txt", ".adoc"}
+
 
 def detect_stack(root: pathlib.Path, lang_counts: Counter[str]) -> dict[str, Any]:
     markers: list[str] = []
@@ -112,11 +114,25 @@ def detect_stack(root: pathlib.Path, lang_counts: Counter[str]) -> dict[str, Any
     }
 
 
-def recommend_tier(source_count: int, mode_hint: str | None) -> tuple[str, str]:
+def classify_material(source_count: int, doc_count: int) -> str:
+    if source_count == 0 and doc_count > 0:
+        return "docs_only"
+    if source_count == 0 and doc_count == 0:
+        return "empty"
+    if source_count < 10:
+        return "small_code"
+    return "code"
+
+
+def recommend_tier(source_count: int, mode_hint: str | None, doc_count: int = 0) -> tuple[str, str]:
     if mode_hint == "learning" and source_count < 80:
         return "skip", "学习/练习型项目且源码规模较小，保持轻量进度表即可，无需重型代码 Wiki。"
+    if source_count == 0 and doc_count > 0:
+        return "skip", f"纯文档/知识仓（0 个源码文件，{doc_count} 个文档文件），不强建代码 Wiki；如需目录索引请走文档治理而非代码分层。"
+    if source_count == 0:
+        return "skip", "空仓（0 个源码与文档文件），不强建空 Wiki。"
     if source_count < 10:
-        return "skip", "自有源码少于 10 个文件（新建/空仓阶段），不强建空 Wiki，建议随模块落地渐进沉淀。"
+        return "skip", f"极小代码仓（仅 {source_count} 个源码文件），不强建重型代码 Wiki，建议随模块落地渐进沉淀。"
     if source_count <= 80:
         return "light", "中小型代码库（10–80 文件），推荐轻量 Wiki（总览 + 架构/模块 + 关键链路 + 开发指南 + 事实校正）。"
     if source_count <= 400:
@@ -126,6 +142,7 @@ def recommend_tier(source_count: int, mode_hint: str | None) -> tuple[str, str]:
 
 def profile_project(root: pathlib.Path) -> dict[str, Any]:
     lang_counts: Counter[str] = Counter()
+    doc_files_total = 0
     top_dirs: list[str] = []
     if root.exists():
         top_dirs = sorted(
@@ -139,8 +156,11 @@ def profile_project(root: pathlib.Path) -> dict[str, Any]:
             lang = EXT_LANG.get(ext)
             if lang:
                 lang_counts[lang] += 1
+            elif ext in DOC_EXTS:
+                doc_files_total += 1
 
     total_sources = sum(lang_counts.values())
+    material_type = classify_material(total_sources, doc_files_total)
     stack = detect_stack(root, lang_counts)
 
     mode_hint = None
@@ -156,7 +176,7 @@ def profile_project(root: pathlib.Path) -> dict[str, Any]:
         for rel in ("Docs/wiki/00-总览.md", "Docs/wiki/README.md")
         if (root / rel).exists()
     ]
-    tier, reason = recommend_tier(total_sources, mode_hint)
+    tier, reason = recommend_tier(total_sources, mode_hint, doc_files_total)
 
     recommended_sections = []
     if tier != "skip":
@@ -176,9 +196,11 @@ def profile_project(root: pathlib.Path) -> dict[str, Any]:
         "timestamp": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "root": str(root),
         "workflow_mode_hint": mode_hint,
+        "material_type": material_type,
         "top_dirs": top_dirs,
         "stack": stack,
         "source_files_total": total_sources,
+        "doc_files_total": doc_files_total,
         "languages": dict(lang_counts.most_common()),
         "existing_wiki": existing_wiki_candidates,
         "recommended_wiki_tier": tier,
