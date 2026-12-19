@@ -349,12 +349,17 @@ def git_head_sha(root: pathlib.Path) -> str:
         return "unknown"
 
 
-def _norm_rel_path(p: str) -> str:
-    """安全规范化相对路径（仅去除前导 ./ 与多余斜杠，绝不使用 lstrip('./') 误剥 .Docs 等隐藏目录前缀）。"""
-    s = p.replace("\\", "/").strip()
-    while s.startswith("./"):
-        s = s[2:]
-    return s.lstrip("/")
+def _resolve_under_root(root: pathlib.Path, rel_or_abs: str) -> pathlib.Path | None:
+    """用真实路径解析比对（不做 .strip() 抹空格或 .lstrip('./') 抹点前缀），彻底杜绝字符级路径伪装。"""
+    if not rel_or_abs:
+        return None
+    p = pathlib.Path(rel_or_abs)
+    resolved = (p if p.is_absolute() else (root / p)).resolve()
+    try:
+        resolved.relative_to(root.resolve())
+        return resolved
+    except ValueError:
+        return None
 
 
 def verify_repo(
@@ -365,10 +370,18 @@ def verify_repo(
     allowed_self_json: str = "",
 ) -> dict[str, Any]:
     errors: list[str] = []
-    raw_ignore = {_norm_rel_path(p) for p in (ignore_evidence_paths or set()) if p}
-    allowed_norm = _norm_rel_path(allowed_self_json) if allowed_self_json else ""
-    unauthorized_skips = sorted(p for p in raw_ignore if p != allowed_norm)
-    ignore_ev = {p for p in raw_ignore if p == allowed_norm} if allowed_norm else set()
+    root_res = root.resolve()
+    allowed_res = _resolve_under_root(root_res, allowed_self_json) if allowed_self_json else None
+    ignore_ev: set[str] = set()
+    unauthorized_skips: list[str] = []
+    for raw_p in sorted(ignore_evidence_paths or set()):
+        if not raw_p:
+            continue
+        cand_res = _resolve_under_root(root_res, raw_p)
+        if allowed_res is not None and cand_res is not None and cand_res == allowed_res:
+            ignore_ev.add(str(cand_res.relative_to(root_res)).replace("\\", "/"))
+        else:
+            unauthorized_skips.append(raw_p)
     if unauthorized_skips:
         errors.append(f"unauthorized --skip-self-json without matching --json-out: {unauthorized_skips}")
     req_files: list[str] = list(profile.get("required_files", []))
@@ -863,6 +876,13 @@ def run_selftest(framework_root: pathlib.Path) -> int:
             allowed_self_json=".Docs/Current/evidence/bootstrap/verify.json",
         )
         assert r16c["exit_code"] == 1 and r16c["coverage"]["skipped_required"], f"Case 16c (.Docs bypass) failed: {r16c}"
+        r16d = verify_repo(
+            repo,
+            dict(DEFAULT_PROFILE),
+            ignore_evidence_paths={"Docs/Current/evidence/bootstrap/verify.json"},
+            allowed_self_json=" Docs/Current/evidence/bootstrap/verify.json",
+        )
+        assert r16d["exit_code"] == 1 and r16d["coverage"]["skipped_required"], f"Case 16d (leading space bypass) failed: {r16d}"
         p_ev.write_text(orig_ev, encoding="utf-8")
 
         # Case 17: init_project 遇到缺失 recommended_constraints 必须在写盘前报错
