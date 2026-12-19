@@ -185,7 +185,7 @@ def _is_strict_int(val: Any) -> bool:
     return type(val) is int
 
 
-def validate_evidence_json(path: pathlib.Path, require_coverage: bool = False) -> list[str]:
+def validate_evidence_json(path: pathlib.Path, require_coverage: bool = True) -> list[str]:
     issues: list[str] = []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -354,9 +354,15 @@ def verify_repo(
     profile: dict[str, Any],
     ignore_evidence_paths: set[str] | None = None,
     check_evidence_json: bool = True,
+    allowed_self_json: str = "",
 ) -> dict[str, Any]:
     errors: list[str] = []
-    ignore_ev = ignore_evidence_paths or set()
+    raw_ignore = {p.replace("\\", "/").lstrip("./") for p in (ignore_evidence_paths or set()) if p}
+    allowed_norm = allowed_self_json.replace("\\", "/").lstrip("./") if allowed_self_json else ""
+    unauthorized_skips = sorted(p for p in raw_ignore if p != allowed_norm)
+    ignore_ev = {p for p in raw_ignore if p == allowed_norm} if allowed_norm else set()
+    if unauthorized_skips:
+        errors.append(f"unauthorized --skip-self-json without matching --json-out: {unauthorized_skips}")
     req_files: list[str] = list(profile.get("required_files", []))
 
     # 1. 必需文件
@@ -519,7 +525,7 @@ def verify_repo(
             "executed": 7,
             "compared": len(req_files) + checked_links + checked_sec_refs + len(perm_fixtures) + len(ev_checked) + 1,
             "skipped": sorted(ignore_ev),
-            "skipped_required": [],
+            "skipped_required": unauthorized_skips,
         },
         "checks": {
             "required_files": {"total": len(req_files), "missing": missing_files, "details": file_status},
@@ -622,6 +628,7 @@ def check_repo_leaks(
     targets = [
         *sorted(framework_root.glob("*.md")),
         framework_root / "pyproject.toml",
+        framework_root / ".github",
         framework_root / "docs",
         framework_root / "framework",
         framework_root / "packages",
@@ -828,6 +835,7 @@ def run_selftest(framework_root: pathlib.Path) -> int:
             dict(base_ev, commands=[{"command": "pytest", "cwd": ".", "exit_code": 0.0}]),
             dict(base_ev, commands=[{"command": "   ", "cwd": ".", "exit_code": 0}]),
             dict(base_ev, commands=[{"command": "pytest", "cwd": "", "exit_code": 0}]),
+            {k: v for k, v in base_ev.items() if k != "coverage"},
             dict(base_ev, coverage={"executed": 0, "compared": 1, "skipped": [], "skipped_required": []}),
             dict(base_ev, coverage={"executed": 1, "compared": 0, "skipped": [], "skipped_required": []}),
             dict(base_ev, coverage={"executed": 1, "compared": 1, "skipped": ["a"], "skipped_required": ["a"]}),
@@ -836,6 +844,10 @@ def run_selftest(framework_root: pathlib.Path) -> int:
             p_ev.write_text(json.dumps(payload), encoding="utf-8")
             r16 = verify_repo(repo, dict(DEFAULT_PROFILE))
             assert r16["exit_code"] == 1 and r16["checks"]["evidence_paths"]["invalid_json"], f"Case 16.{b_idx} failed: {payload}"
+        # Case 16b: 失败 JSON 不能仅靠 --skip-self-json（未配匹配 --json-out）洗白返 0
+        p_ev.write_text(json.dumps(dict(base_ev, exit_code=1)), encoding="utf-8")
+        r16b = verify_repo(repo, dict(DEFAULT_PROFILE), ignore_evidence_paths={"Docs/Current/evidence/bootstrap/verify.json"})
+        assert r16b["exit_code"] == 1 and r16b["coverage"]["skipped_required"], f"Case 16b failed: {r16b}"
         p_ev.write_text(orig_ev, encoding="utf-8")
 
         # Case 17: init_project 遇到缺失 recommended_constraints 必须在写盘前报错
@@ -925,7 +937,13 @@ def main() -> int:
     root = pathlib.Path(args.root).resolve()
     profile = load_profile(args.profile)
     ignore = set(args.skip_self_json or [])
-    report = verify_repo(root, profile, ignore_evidence_paths=ignore)
+    allowed_self = ""
+    if args.json_out:
+        try:
+            allowed_self = str(pathlib.Path(args.json_out).resolve().relative_to(root)).replace("\\", "/")
+        except ValueError:
+            allowed_self = ""
+    report = verify_repo(root, profile, ignore_evidence_paths=ignore, allowed_self_json=allowed_self)
     report["task_id"] = args.task_id
     report["base_commit"] = git_head_sha(root)
     report["input_binding"] = {
