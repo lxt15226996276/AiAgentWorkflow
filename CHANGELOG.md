@@ -1,6 +1,20 @@
 # Changelog
 
 All notable changes to **AiAgentWorkflow** will be documented in this file.
+
+## [0.4.3] - 2026-12-21
+
+### Fixed
+- **防伪造二进制扩展名绕过（`tools/verify_workflow.py`）**：对 `.png` / `.pdf` / `.zip` / `.jpg` / `.gif` / `.gz` 等二进制后缀先校验魔数文件头（Magic Header）及 PNG `IEND` 尾部载荷；任何将文本文件伪装成 `.png`/`.pdf` 的行为立即报 `spoofed_binary_extension` 并继续做全文脱敏扫描。
+- **Git 跟踪清单与本地禁用词强校验（Fail-Closed）**：`--check-repo-leaks` 在 `.git` 存在但 `git ls-files` 执行失败时显式报 `git_ls_files_failed` 退出非 0（不再静默吞异常）；新增 `--require-forbidden-terms` 供本地发布前强制要求非空私有词表；`--selftest` 禁止在 `python -O`（断言关闭）下假绿，并扩充至 25 项故障注入用例。
+- **直接脚本 `cp1252` UTF-8 兼容与 CI 逐行严格退出码**：`verify_workflow.py` 启动即重配 UTF-8 标准流并禁用 `.pyc` 字节码；`.github/workflows/ci.yml` 多命令冒烟步启用 `bash` `set -euo pipefail`；中英 `README` 自测计数与版本号统一对齐至 `0.4.3`。
+
+## [0.4.2] - 2026-12-20
+
+### Fixed
+- **Unicode / 中文证据路径与嵌套失败标记（`W07`）**：完整解析含中文文件名的 `Docs/Current/evidence/...` 路径，并校验 `repository_gate.exit_code == 0`、`acceptance_complete == true` 与严格路径解析防 `.Docs` / 前导空格绕过。
+- **全仓零回显脱敏门禁（`W08`）与 `cp1252` CLI 兼容（`W10`）**：扫描根目录全部文件（含 `NOTICE`/`LICENSE`/`CHANGELOG`），违规报告仅输出文件名、行号与规则 ID（零敏感原值回显），并在 `tools/cli.py` 与各子脚本启用 UTF-8 容错输出。
+
 ## [0.4.1] - 2026-12-20
 
 ### Added

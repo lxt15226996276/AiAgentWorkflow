@@ -80,7 +80,8 @@ def main(argv: list[str] | None = None) -> int:
 
     child_env = dict(os.environ)
     child_env["PYTHONIOENCODING"] = "utf-8:replace"
-    proc = subprocess.run([sys.executable, str(script_path), *rest], env=child_env)
+    child_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    proc = subprocess.run([sys.executable, "-B", str(script_path), *rest], env=child_env)
     return int(proc.returncode)
 
 

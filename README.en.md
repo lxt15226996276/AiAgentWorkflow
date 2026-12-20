@@ -37,7 +37,7 @@ Using multiple AI coding agents on a real codebase quickly hits four recurring f
 | **Project fingerprint** | `Docs/Current/project-fingerprint.md` checks stable project ID + stack signature (safe across clones/worktrees) |
 | **Contractual handoff & archiving** | `session-active.md` stays compact; completed shifts archive to `IterationLogs/` and `Archive/` |
 | **Mode × Profile presets** | 4 modes (`learning`, `prototype`, `replicate`, `brownfield`) × 4 stack profiles (`generic`, `unity-2022`, `web-minigame`, `learning-minimal`) |
-| **Machine gate + fault-injection self-test** | `tools/verify_workflow.py` validates required files, relative links, `AGENTS.md §x.y` refs, permission globs, evidence JSON, and task-board DAG dependencies, backed by 13 `--selftest` cases |
+| **Machine gate + fault-injection self-test** | `tools/verify_workflow.py` validates required files, relative links, `AGENTS.md §x.y` refs, permission globs, evidence JSON, and task-board DAG dependencies, backed by 25 `--selftest` cases |
 | **Session ledger guard** | `tools/session_ledger_check.py` compares source mtimes against handoff docs to catch forgotten updates |
 | **Adaptive Wiki sub-framework** | `packages/wiki-framework/` profiles repository scale (`skip`/`light`/`standard`/`full`), generates Obsidian Wikis, and audits source line anchors |
 
@@ -62,7 +62,7 @@ Using multiple AI coding agents on a real codebase quickly hits four recurring f
 ```text
 AiAgentWorkflow/
 ├── README.md / README.en.md          # Documentation (ZH / EN)
-├── VERSION / pyproject.toml          # Semantic version (0.4.2) & optional `aaw` CLI install
+├── VERSION / pyproject.toml          # Semantic version (0.4.3) & optional `aaw` CLI install
 ├── LICENSE / NOTICE / CHANGELOG.md / CONTRIBUTING.md
 ├── .github/workflows/ci.yml          # GitHub Actions CI (Ubuntu + Windows)
 ├── docs/
@@ -165,4 +165,4 @@ It **does not replace**: real compiler builds (G0), runtime smoke/E2E tests (G3/
 
 ---
 
-*AiAgentWorkflow `v0.4.2` · MIT License · Last updated: 2026-12-20*
+*AiAgentWorkflow `v0.4.3` · MIT License · Last updated: 2026-12-21*

@@ -84,7 +84,13 @@ DEFAULT_PROFILE: dict[str, Any] = {
 # `local/forbidden-terms.local.txt` 或经 `--forbidden-terms-file` / `AAW_FORBIDDEN_TERMS_FILE` 注入。
 _WIN_USER_PATH_RE = r"[A-Za-z]:" + r"[\\/]+" + "Users" + r"[\\/]"
 _NIX_USER_PATH_RE = r"/(?:Users|home)/[A-Za-z0-9._-]+/"
-_SECRET_TOKEN_RE = r"(?:ghp|gho|github_pat)_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}"
+_SECRET_TOKEN_RE = (
+    r"(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{20,}"
+    r"|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}"
+    r"|AKIA[0-9A-Z]{16}"
+    r"|AIza[0-9A-Za-z_-]{35}"
+    r"|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"
+)
 BUILTIN_LEAK_RE = re.compile(f"{_WIN_USER_PATH_RE}|{_NIX_USER_PATH_RE}|{_SECRET_TOKEN_RE}")
 FORBIDDEN_TEMPLATE_TERMS: list[str] = []
 LOCAL_FORBIDDEN_TERMS_REL = "local/forbidden-terms.local.txt"
@@ -582,6 +588,34 @@ FIXTURE_REL = "tests/fixtures/pass-minimal"
 
 KNOWN_BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf", ".zip", ".gz", ".woff", ".woff2", ".ttf", ".otf", ".exe", ".dll", ".so", ".dylib"}
 
+BINARY_MAGIC_PREFIXES: dict[str, tuple[bytes, ...]] = {
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".jpg": (b"\xff\xd8\xff",),
+    ".jpeg": (b"\xff\xd8\xff",),
+    ".gif": (b"GIF87a", b"GIF89a"),
+    ".ico": (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00"),
+    ".pdf": (b"%PDF-",),
+    ".zip": (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"),
+    ".gz": (b"\x1f\x8b",),
+    ".woff": (b"wOFF",),
+    ".woff2": (b"wOF2",),
+    ".ttf": (b"\x00\x01\x00\x00", b"true"),
+    ".otf": (b"OTTO",),
+    ".exe": (b"MZ",),
+    ".dll": (b"MZ",),
+    ".so": (b"\x7fELF",),
+    ".dylib": (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe"),
+}
+
+
+def _has_valid_binary_magic(suffix: str, head: bytes) -> bool:
+    if suffix == ".webp":
+        return len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+    prefixes = BINARY_MAGIC_PREFIXES.get(suffix)
+    if not prefixes:
+        return False
+    return any(head.startswith(pref) for pref in prefixes)
+
 
 def _scan_paths_for_leaks(
     framework_root: pathlib.Path,
@@ -606,8 +640,22 @@ def _scan_paths_for_leaks(
             if rel == LOCAL_FORBIDDEN_TERMS_REL:
                 continue
             checked_files += 1
-            if f.suffix.lower() in KNOWN_BINARY_SUFFIXES:
-                continue
+            sfx = f.suffix.lower()
+            if sfx in KNOWN_BINARY_SUFFIXES:
+                raw_bytes = f.read_bytes()
+                if _has_valid_binary_magic(sfx, raw_bytes[:16]):
+                    # For valid PNGs, inspect post-IEND trailing data and text chunks so secrets cannot hide in trailers
+                    if sfx == ".png":
+                        iend_idx = raw_bytes.find(b"IEND")
+                        probe_text = raw_bytes[iend_idx + 8:].decode("latin-1") if iend_idx != -1 else ""
+                        if probe_text:
+                            low_probe = probe_text.lower()
+                            if any(term.lower() in low_probe for term in terms):
+                                leaks.append({"file": rel, "line": 0, "rule_id": "png_trailer_forbidden_term"})
+                            if BUILTIN_LEAK_RE.search(probe_text):
+                                leaks.append({"file": rel, "line": 0, "rule_id": "png_trailer_leak_pattern"})
+                    continue
+                leaks.append({"file": rel, "line": 0, "rule_id": "spoofed_binary_extension"})
             try:
                 text = f.read_text(encoding="utf-8")
             except UnicodeDecodeError:
@@ -628,6 +676,7 @@ def check_templates_clean(
     framework_root: pathlib.Path,
     extra_terms: list[str] | None = None,
     extra_terms_file: str = "",
+    require_forbidden_terms: bool = False,
 ) -> dict[str, Any]:
     """校验框架仓自身的 framework/（模板、Skill、模式、约束、Profile）、packages/ 与 tools/ 无特定业务/个人路径泄漏，且模板 opencode.jsonc 可解析。"""
     terms = load_forbidden_terms(framework_root, extra_file=extra_terms_file, extra_terms=extra_terms)
@@ -637,6 +686,8 @@ def check_templates_clean(
         framework_root / "tools",
     ]
     checked_files, leaks = _scan_paths_for_leaks(framework_root, scan_dirs, terms)
+    if require_forbidden_terms and not terms:
+        leaks.append({"file": LOCAL_FORBIDDEN_TERMS_REL, "line": 0, "rule_id": "missing_required_forbidden_terms"})
 
     oc_tpl = framework_root / TEMPLATE_OPENCODE_REL
     oc_ok = False
@@ -665,6 +716,7 @@ def check_repo_leaks(
     framework_root: pathlib.Path,
     extra_terms: list[str] | None = None,
     extra_terms_file: str = "",
+    require_forbidden_terms: bool = False,
 ) -> dict[str, Any]:
     """全仓脱敏扫描：覆盖根目录全部文件（含 LICENSE/NOTICE/VERSION/.gitignore/CHANGELOG/README/pyproject.toml）、.github/、docs/、framework/、packages/、tools/、tests/ 及所有 Git 已跟踪文件。"""
     terms = load_forbidden_terms(framework_root, extra_file=extra_terms_file, extra_terms=extra_terms)
@@ -677,10 +729,11 @@ def check_repo_leaks(
         framework_root / "tools",
         framework_root / "tests",
     ]
+    git_errors: list[dict[str, Any]] = []
     if (framework_root / ".git").exists():
         try:
             tracked = subprocess.check_output(
-                ["git", "-C", str(framework_root), "ls-files", "-z"],
+                ["git", "--no-optional-locks", "-C", str(framework_root), "ls-files", "-z"],
                 stderr=subprocess.DEVNULL,
             ).split(b"\x00")
             for raw in tracked:
@@ -690,8 +743,11 @@ def check_repo_leaks(
                 if p.is_file():
                     targets.append(p)
         except Exception:
-            pass
+            git_errors.append({"file": ".git", "line": 0, "rule_id": "git_ls_files_failed"})
     checked_files, leaks = _scan_paths_for_leaks(framework_root, targets, terms)
+    leaks.extend(git_errors)
+    if require_forbidden_terms and not terms:
+        leaks.append({"file": LOCAL_FORBIDDEN_TERMS_REL, "line": 0, "rule_id": "missing_required_forbidden_terms"})
     return {
         "timestamp": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "framework_root": str(framework_root),
@@ -704,6 +760,9 @@ def check_repo_leaks(
 
 def run_selftest(framework_root: pathlib.Path) -> int:
     """对 tests/fixtures/pass-minimal 与 framework/ 注入故障，确认全部报红；并验证初始化器与 Profile 一致性。"""
+    if not __debug__:
+        print("[FAIL] --selftest requires Python assertions enabled (do not run with -O)", file=sys.stderr)
+        return 1
     fixture_src = framework_root / FIXTURE_REL
     if not fixture_src.exists():
         print(f"[FAIL] Missing {FIXTURE_REL}", file=sys.stderr)
@@ -997,15 +1056,50 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         r23 = check_repo_leaks(fw_copy, extra_terms=[synthetic_secret])
         assert r23["exit_code"] == 1 and any(x["file"] == "NOTICE" for x in r23["repo_leaks"]), f"Case 23a failed: {r23}"
         assert synthetic_secret not in json.dumps(r23, ensure_ascii=False), f"Case 23b leaked raw secret into report: {r23}"
+        p_notice.unlink()
+
+        # Case 24: 伪装二进制扩展名（文本改名 .png 无魔数头）必须报 spoofed_binary_extension 并扫描文本内容
+        spoof_dir = fw_copy / "docs"
+        spoof_dir.mkdir(parents=True, exist_ok=True)
+        spoof_png = spoof_dir / "fake_diagram.png"
+        spoof_png.write_text(f"hidden {synthetic_secret} payload\n", encoding="utf-8")
+        r24 = check_repo_leaks(fw_copy, extra_terms=[synthetic_secret])
+        spoof_png.unlink()
+        r24_rules = {x["rule_id"] for x in r24["repo_leaks"] if x["file"] == "docs/fake_diagram.png"}
+        assert r24["exit_code"] == 1 and {"spoofed_binary_extension", "forbidden_term_match"} <= r24_rules, f"Case 24 failed: {r24}"
+        assert synthetic_secret not in json.dumps(r24, ensure_ascii=False), f"Case 24 leaked raw secret: {r24}"
+
+        # Case 25: --require-forbidden-terms 为空时必须 fail-closed；损坏的 .git 导致 git ls-files 失败时也必须 fail-closed
+        p_tpl.write_text(p_tpl.read_text(encoding="utf-8").replace(f"\n{synthetic_secret} leak\n", ""), encoding="utf-8")
+        p_cl.write_text(p_cl.read_text(encoding="utf-8").replace(f"\n{synthetic_secret} changelog leak\n", ""), encoding="utf-8")
+        r25_empty_terms = check_repo_leaks(fw_copy, extra_terms=[], require_forbidden_terms=True)
+        assert r25_empty_terms["exit_code"] == 1 and any(x["rule_id"] == "missing_required_forbidden_terms" for x in r25_empty_terms["repo_leaks"]), f"Case 25a failed: {r25_empty_terms}"
+        bad_dotgit = fw_copy / ".git"
+        bad_dotgit.write_text("gitdir: /nonexistent/broken/gitdir\n", encoding="utf-8")
+        r25_bad_git = check_repo_leaks(fw_copy, extra_terms=[synthetic_secret])
+        bad_dotgit.unlink()
+        assert r25_bad_git["exit_code"] == 1 and any(x["rule_id"] == "git_ls_files_failed" for x in r25_bad_git["repo_leaks"]), f"Case 25b failed: {r25_bad_git}"
 
         print(
-            "[PASS] --selftest: baseline + 23 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
-            f"zero-echo full-repo leak scan, init missing-constraint guard, read-only ledger, profiler docs_only, CLI exit codes, {len(profile_names)} profiles) ALL PASSED"
+            "[PASS] --selftest: baseline + 25 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
+            f"zero-echo full-repo leak scan, binary magic header anti-spoof, fail-closed git/terms, {len(profile_names)} profiles) ALL PASSED"
         )
         return 0
 
 
+def _force_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (ValueError, OSError):
+                pass
+
+
 def main() -> int:
+    sys.dont_write_bytecode = True
+    _force_utf8_stdio()
     framework_root = pathlib.Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description="Verify AiAgentWorkflow invariants across projects.")
     parser.add_argument("--root", default=str(framework_root / FIXTURE_REL), help="Target project root path")
@@ -1014,6 +1108,7 @@ def main() -> int:
     parser.add_argument("--json-out", default="", help="Optional path to write JSON report")
     parser.add_argument("--skip-self-json", action="append", default=[], help="Relative evidence path being produced in this run")
     parser.add_argument("--forbidden-terms-file", default="", help="Optional path to private forbidden-terms list (one per line)")
+    parser.add_argument("--require-forbidden-terms", action="store_true", help="Fail closed if zero custom forbidden terms were loaded")
     parser.add_argument("--check-templates", action="store_true", help="Scan framework/, packages/, tools/ for leakage")
     parser.add_argument("--check-repo-leaks", action="store_true", help="Scan entire repo (incl. CHANGELOG/README/docs/tests/tools) for leakage")
     parser.add_argument("--selftest", action="store_true", help="Run fault-injection self-tests and init simulations")
@@ -1022,11 +1117,19 @@ def main() -> int:
     if args.selftest:
         return run_selftest(framework_root)
     if args.check_templates:
-        res = check_templates_clean(framework_root, extra_terms_file=args.forbidden_terms_file)
+        res = check_templates_clean(
+            framework_root,
+            extra_terms_file=args.forbidden_terms_file,
+            require_forbidden_terms=args.require_forbidden_terms,
+        )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return int(res["exit_code"])
     if args.check_repo_leaks:
-        res = check_repo_leaks(framework_root, extra_terms_file=args.forbidden_terms_file)
+        res = check_repo_leaks(
+            framework_root,
+            extra_terms_file=args.forbidden_terms_file,
+            require_forbidden_terms=args.require_forbidden_terms,
+        )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return int(res["exit_code"])
 
