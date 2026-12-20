@@ -255,7 +255,17 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _ensure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdio()
     args = build_parser().parse_args(argv)
     args.id = args.id or slugify(args.name)
     return init_project(args)

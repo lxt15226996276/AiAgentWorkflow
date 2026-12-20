@@ -197,9 +197,18 @@ def validate_evidence_json(path: pathlib.Path, require_coverage: bool = True) ->
     for key in ("task_id", "timestamp", "evidence_level", "exit_code", "commands"):
         if key not in data:
             issues.append(f"{path.name}: missing required key '{key}'")
+    for sk in ("task_id", "timestamp", "evidence_level"):
+        if sk in data and (not isinstance(data.get(sk), str) or not data[sk].strip()):
+            issues.append(f"{path.name}: '{sk}' must be a non-empty string, got {data.get(sk)!r}")
     top_ec = data.get("exit_code")
     if not _is_strict_int(top_ec) or top_ec != 0:
         issues.append(f"{path.name}: exit_code must be strict int 0, got {top_ec!r} ({type(top_ec).__name__})")
+    if "repository_gate" in data:
+        rg = data.get("repository_gate")
+        if not isinstance(rg, dict) or not _is_strict_int(rg.get("exit_code")) or rg.get("exit_code") != 0:
+            issues.append(f"{path.name}: repository_gate.exit_code must be strict int 0, got {rg!r}")
+    if "acceptance_complete" in data and data.get("acceptance_complete") is not True:
+        issues.append(f"{path.name}: acceptance_complete must be true when present, got {data.get('acceptance_complete')!r}")
     cmds = data.get("commands")
     if not isinstance(cmds, list) or not cmds:
         issues.append(f"{path.name}: 'commands' must be a non-empty list")
@@ -478,18 +487,24 @@ def verify_repo(
     ev_checked: list[str] = []
     seen: set[str] = set()
     if task_file.exists():
-        ev_re = re.compile(r"Docs/Current/evidence/[A-Za-z0-9._/-]+")
+        # W07: 完整匹配含中文/Unicode 的证据路径，杜绝中文文件名被截断成父目录而误判通过
+        ev_re = re.compile(r"Docs/Current/evidence/[^\s`\"'()\[\]<>|;,，。；：]+")
         for m in ev_re.finditer(task_file.read_text(encoding="utf-8")):
             rel_ev = m.group(0).rstrip(".,)")
             if "<" in rel_ev or rel_ev in seen or rel_ev in ignore_ev:
                 continue
             seen.add(rel_ev)
             ev_checked.append(rel_ev)
-            target = root / rel_ev
-            if not target.exists() or (target.is_file() and target.stat().st_size == 0):
+            resolved_ev = _resolve_under_root(root_res, rel_ev)
+            if resolved_ev is None or not resolved_ev.exists():
                 ev_missing.append(rel_ev)
-            elif check_evidence_json and target.is_file() and target.suffix == ".json":
-                ev_invalid_json.extend(validate_evidence_json(target))
+            elif resolved_ev.is_dir():
+                if not rel_ev.endswith("/") or not any(p.is_file() and p.stat().st_size > 0 for p in resolved_ev.rglob("*")):
+                    ev_missing.append(rel_ev)
+            elif resolved_ev.is_file() and resolved_ev.stat().st_size == 0:
+                ev_missing.append(rel_ev)
+            elif check_evidence_json and resolved_ev.is_file() and resolved_ev.suffix == ".json":
+                ev_invalid_json.extend(validate_evidence_json(resolved_ev))
 
     ev_root = root / "Docs/Current/evidence"
     if ev_root.exists():
@@ -565,12 +580,15 @@ TEMPLATE_OPENCODE_REL = "framework/project-template/opencode.jsonc"
 FIXTURE_REL = "tests/fixtures/pass-minimal"
 
 
+KNOWN_BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf", ".zip", ".gz", ".woff", ".woff2", ".ttf", ".otf", ".exe", ".dll", ".so", ".dylib"}
+
+
 def _scan_paths_for_leaks(
     framework_root: pathlib.Path,
     targets: list[pathlib.Path],
     terms: list[str],
-) -> tuple[int, list[dict[str, str]]]:
-    leaks: list[dict[str, str]] = []
+) -> tuple[int, list[dict[str, Any]]]:
+    leaks: list[dict[str, Any]] = []
     checked_files = 0
     seen_files: set[pathlib.Path] = set()
     for target in targets:
@@ -588,17 +606,21 @@ def _scan_paths_for_leaks(
             if rel == LOCAL_FORBIDDEN_TERMS_REL:
                 continue
             checked_files += 1
+            if f.suffix.lower() in KNOWN_BINARY_SUFFIXES:
+                continue
             try:
                 text = f.read_text(encoding="utf-8")
             except UnicodeDecodeError:
+                leaks.append({"file": rel, "line": 0, "rule_id": "undecodable_non_binary_file"})
                 continue
-            low = text.lower()
-            for term in terms:
-                if term.lower() in low:
-                    leaks.append({"file": rel, "term": term})
-            m = BUILTIN_LEAK_RE.search(text)
-            if m:
-                leaks.append({"file": rel, "term": f"builtin_pattern:{m.group(0)}"})
+            # W08: 严禁在输出中回显匹配到的私词或密钥原值，仅报告规则 ID、行号与计数
+            lines = text.splitlines()
+            for lineno, line in enumerate(lines, 1):
+                low_line = line.lower()
+                if any(term.lower() in low_line for term in terms):
+                    leaks.append({"file": rel, "line": lineno, "rule_id": "forbidden_term_match"})
+                if BUILTIN_LEAK_RE.search(line):
+                    leaks.append({"file": rel, "line": lineno, "rule_id": "builtin_leak_pattern"})
     return checked_files, leaks
 
 
@@ -644,11 +666,10 @@ def check_repo_leaks(
     extra_terms: list[str] | None = None,
     extra_terms_file: str = "",
 ) -> dict[str, Any]:
-    """全仓脱敏扫描：覆盖根目录 CHANGELOG/README/CONTRIBUTING、docs/、framework/、packages/、tools/（含本脚本自身）与 tests/。"""
+    """全仓脱敏扫描：覆盖根目录全部文件（含 LICENSE/NOTICE/VERSION/.gitignore/CHANGELOG/README/pyproject.toml）、.github/、docs/、framework/、packages/、tools/、tests/ 及所有 Git 已跟踪文件。"""
     terms = load_forbidden_terms(framework_root, extra_file=extra_terms_file, extra_terms=extra_terms)
-    targets = [
-        *sorted(framework_root.glob("*.md")),
-        framework_root / "pyproject.toml",
+    targets: list[pathlib.Path] = [
+        *sorted(p for p in framework_root.iterdir() if p.is_file()),
         framework_root / ".github",
         framework_root / "docs",
         framework_root / "framework",
@@ -656,6 +677,20 @@ def check_repo_leaks(
         framework_root / "tools",
         framework_root / "tests",
     ]
+    if (framework_root / ".git").exists():
+        try:
+            tracked = subprocess.check_output(
+                ["git", "-C", str(framework_root), "ls-files", "-z"],
+                stderr=subprocess.DEVNULL,
+            ).split(b"\x00")
+            for raw in tracked:
+                if not raw:
+                    continue
+                p = framework_root / raw.decode("utf-8", "replace")
+                if p.is_file():
+                    targets.append(p)
+        except Exception:
+            pass
     checked_files, leaks = _scan_paths_for_leaks(framework_root, targets, terms)
     return {
         "timestamp": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -937,9 +972,35 @@ def run_selftest(framework_root: pathlib.Path) -> int:
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
         assert r_cli_bad.returncode != 0, f"Case 20b failed: rc={r_cli_bad.returncode}"
 
+        # Case 21 (W07): 中文缺失证据路径不得被截断到父目录误判通过
+        p_tb21 = repo / "Docs/Current/task-board.md"
+        orig_tb21 = p_tb21.read_text(encoding="utf-8")
+        p_tb21.write_text(orig_tb21.replace("bootstrap/README.md", "bootstrap/不存在.md"), encoding="utf-8")
+        r21 = verify_repo(repo, dict(DEFAULT_PROFILE))
+        p_tb21.write_text(orig_tb21, encoding="utf-8")
+        assert r21["exit_code"] == 1 and any("不存在.md" in x for x in r21["checks"]["evidence_paths"]["missing_or_empty"]), f"Case 21 failed: {r21}"
+
+        # Case 22 (W07): 空/非字符串元数据及嵌套失败标记 (repository_gate.exit_code=1 / acceptance_complete=False) 必须拦截
+        for bad_meta in (
+            dict(base_ev, task_id=None, timestamp={}, evidence_level=[]),
+            dict(base_ev, repository_gate={"exit_code": 1}),
+            dict(base_ev, acceptance_complete=False),
+        ):
+            p_ev.write_text(json.dumps(bad_meta), encoding="utf-8")
+            r22 = verify_repo(repo, dict(DEFAULT_PROFILE))
+            assert r22["exit_code"] == 1 and r22["checks"]["evidence_paths"]["invalid_json"], f"Case 22 failed: {bad_meta}"
+        p_ev.write_text(orig_ev, encoding="utf-8")
+
+        # Case 23 (W08): 根文件 NOTICE 泄密必被拦截且报告绝不回显私词原值
+        p_notice = fw_copy / "NOTICE"
+        p_notice.write_text(f"Attribution {synthetic_secret}\n", encoding="utf-8")
+        r23 = check_repo_leaks(fw_copy, extra_terms=[synthetic_secret])
+        assert r23["exit_code"] == 1 and any(x["file"] == "NOTICE" for x in r23["repo_leaks"]), f"Case 23a failed: {r23}"
+        assert synthetic_secret not in json.dumps(r23, ensure_ascii=False), f"Case 23b leaked raw secret into report: {r23}"
+
         print(
-            "[PASS] --selftest: baseline + 20 fault/regression cases (strict int/coverage, positive-control leak scan, "
-            f"init missing-constraint guard, read-only ledger, profiler docs_only, CLI exit codes, {len(profile_names)} profiles) ALL PASSED"
+            "[PASS] --selftest: baseline + 23 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
+            f"zero-echo full-repo leak scan, init missing-constraint guard, read-only ledger, profiler docs_only, CLI exit codes, {len(profile_names)} profiles) ALL PASSED"
         )
         return 0
 

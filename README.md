@@ -37,7 +37,7 @@
 | **身份指纹防串台** | `Docs/Current/project-fingerprint.md` 用稳定项目 ID + 技术栈签名校验工作区，不因换机路径变化误报 |
 | **契约式交接 + 防膨胀归档** | `session-active.md` 只保留当前班次与最近摘要，旧班次沉淀到 `IterationLogs/` 与 `Archive/` |
 | **Mode × Profile 双维适配** | 4 种项目形态（`learning` / `prototype` / `replicate` / `brownfield`）× 4 个技术栈包（`generic` / `unity-2022` / `web-minigame` / `learning-minimal`） |
-| **内置机器门禁与反证测试** | `tools/verify_workflow.py` 检查必需文件、Markdown 断链、`AGENTS.md §x.y` 引用、权限回归、证据 JSON 与任务依赖图 DAG，自带 13 项 `--selftest` |
+| **内置机器门禁与反证测试** | `tools/verify_workflow.py` 检查必需文件、Markdown 断链、`AGENTS.md §x.y` 引用、权限回归、证据 JSON 与任务依赖图 DAG，自带 23 项 `--selftest` |
 | **会话防漏档检查器** | `tools/session_ledger_check.py` 比对工程改动与台账更新时间，拦截“改了代码没回写进度” |
 | **自适应项目 Wiki 子框架** | `packages/wiki-framework/` 先探测项目真实规模（`skip` / `light` / `standard` / `full`），按需生成 Obsidian 双链知识库并审计源码行号 |
 
@@ -66,7 +66,7 @@
 AiAgentWorkflow/
 ├── README.md                          # 本说明（中文）
 ├── README.en.md                       # 英文说明
-├── VERSION                            # 当前语义化版本号（0.4.1）
+├── VERSION                            # 当前语义化版本号（0.4.2）
 ├── pyproject.toml                     # 可选安装为全局 `aaw` CLI（零第三方依赖）
 ├── LICENSE                            # MIT License
 ├── NOTICE                             # 上游开源方法论溯源
@@ -91,7 +91,7 @@ AiAgentWorkflow/
 │   │   └── project-wiki-forge/        # 存量项目自适应 Wiki 锻造 Skill
 │   ├── modes/                         # 4 种项目形态模式（learning / prototype / replicate / brownfield）
 │   ├── profiles/                      # 4 个技术栈适配包（generic / unity-2022 / web-minigame / learning-minimal）
-│   └── constraints/                   # 5 个去业务化通用专项约束包
+│   └── constraints/                   # 7 个去业务化通用专项约束包
 │
 ├── packages/                          # 独立可复用的子包
 │   └── wiki-framework/                # 自适应项目 Wiki 子框架（画像探测 + 分层模型 + 审计器）
@@ -143,7 +143,7 @@ YourProject/
 
 ### 第一步：验证框架工具链（30 秒）
 
-克隆本仓库后，先跑一遍框架自检（涵盖基线、7 项故障注入、4 个 Profile 真实初始化模拟与冲突保护）：
+克隆本仓库后，先跑一遍框架自检（涵盖基线、23 项故障注入与回归用例、4 个 Profile 真实初始化模拟与冲突保护）：
 
 ```bash
 git clone https://github.com/lxt15226996276/AiAgentWorkflow.git
@@ -237,7 +237,7 @@ python tools/verify_workflow.py \
   - `project-wiki-forge`：存量项目知识库锻造技能，联动 `packages/wiki-framework/` 生成并审计 `Docs/wiki/`。
 - **`framework/modes/`（项目形态模式）**：`learning`（极简学习防漂移）、`prototype`（从 0 到 1 原型孵化）、`replicate`（双仓复刻只读蓝图保护）、`brownfield`（存量项目持续迭代）。
 - **`framework/profiles/`（技术栈适配包）**：内置 `generic`、`unity-2022`、`web-minigame`、`learning-minimal`，集中管理缓存目录护栏、G0 编译约定与监听路径。
-- **`framework/constraints/`（专项约束包）**：5 个去业务化约束包——实据优先（`real-data-first`）、解耦优先（`decouple-first`）、求解闭环（`solve-loop`）、会话纪律（`session-discipline`）、临时层物理隔离（`temp-layer-discipline`）。
+- **`framework/constraints/`（专项约束包）**：7 个去业务化约束包——实据优先（`real-data-first`）、解耦优先（`decouple-first`）、求解闭环（`solve-loop`）、会话纪律（`session-discipline`）、临时层物理隔离（`temp-layer-discipline`）、多智能体研究严谨性（`multi-agent-research-rigor`）、复刻保真（`replication-fidelity`）。
 - **`tools/`（机器门禁与自动化）**：
   - `init_project.py`：一键初始化与冲突保护；
   - `verify_workflow.py`：结构、链接、章节引用、权限回归与证据 JSON 校验；
@@ -302,7 +302,7 @@ AI  ：1. 判定为 L 级（涉及数据契约与跨模块）
 ```json
 {
   "framework": "AiAgentWorkflow",
-  "framework_version": "0.4.1",
+  "framework_version": "0.4.2",
   "name": "MyGame",
   "project_id": "my-game",
   "mode": "brownfield",
@@ -325,8 +325,8 @@ AI  ：1. 判定为 L 级（涉及数据契约与跨模块）
 # 会话开场：检查上一班是否漏写台账
 python tools/session_ledger_check.py --root <PROJECT_ROOT> --start
 
-# 会话收尾：比对代码与台账更新时间，漏档则写入 Docs/Current/.ledger-pending.md
-python tools/session_ledger_check.py --root <PROJECT_ROOT> --end
+# 会话收尾：默认严格只读，比对代码与台账更新时间；显式加 --write-marker 才写入 Docs/Current/.ledger-pending.md
+python tools/session_ledger_check.py --root <PROJECT_ROOT> --end --write-marker
 ```
 
 支持 `--codex-json=SessionStart` / `--codex-json=SessionEnd` 与 `--zcode-json` 输出格式。
@@ -381,4 +381,4 @@ python tools/verify_workflow.py --selftest
 
 ---
 
-*AiAgentWorkflow `v0.4.1` · MIT License · 最后更新：2026-12-20*
+*AiAgentWorkflow `v0.4.2` · MIT License · 最后更新：2026-12-20*

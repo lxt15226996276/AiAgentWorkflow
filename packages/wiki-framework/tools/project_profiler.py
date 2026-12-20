@@ -210,7 +210,17 @@ def profile_project(root: pathlib.Path) -> dict[str, Any]:
     }
 
 
+def _ensure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main() -> int:
+    _ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description="AiAgentWorkflow Wiki Framework 项目画像探测器")
     parser.add_argument("--root", default=".", help="目标项目根目录")
     parser.add_argument("--json-out", help="可选：将画像 JSON 写入文件")

@@ -17,7 +17,17 @@ def read_framework_version() -> str:
     return vf.read_text(encoding="utf-8").strip() if vf.exists() else "0.0.0"
 
 
+def _ensure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description="Inspect version and template delta between AiAgentWorkflow master and a target project.")
     parser.add_argument("--target", required=True, help="下游项目根目录")
     args = parser.parse_args(argv)

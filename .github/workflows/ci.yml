@@ -35,9 +35,18 @@ jobs:
       - name: Verify minimal fixture
         run: python tools/verify_workflow.py --root tests/fixtures/pass-minimal
 
-      - name: Smoke test unified CLI (aaw)
+      - name: Smoke test unified CLI (aaw) & direct script cp1252 safety
+        env:
+          PYTHONIOENCODING: cp1252
+          PYTHONUTF8: "0"
         run: |
           python -m tools.cli --version
           python -m tools.cli verify --selftest
           python -m tools.cli init --help
           python -m tools.cli ledger --help
+          python tools/diff_upgrade.py --help
+          python tools/init_project.py --help
+          python tools/session_ledger_check.py --help
+          python tools/verify_workflow.py --help
+          python packages/wiki-framework/tools/project_profiler.py --help
+          python packages/wiki-framework/tools/wiki_audit.py --help

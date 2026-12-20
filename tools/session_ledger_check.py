@@ -156,7 +156,17 @@ def run_check(root: pathlib.Path, mode: str, write_marker: bool = False) -> tupl
     return 0, lines
 
 
+def _ensure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description="AiAgentWorkflow 会话防漏档检查器")
     parser.add_argument("--root", default=".", help="目标项目根目录")
     group = parser.add_mutually_exclusive_group(required=True)

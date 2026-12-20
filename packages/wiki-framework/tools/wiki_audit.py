@@ -133,6 +133,13 @@ def parse_frontmatter(text):
 def main():
     global ROOT, PROJECT_ROOT, BARE_ALIASES
 
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            try:
+                _stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     ap = argparse.ArgumentParser(description="Obsidian Wiki 结构与源码锚点审计（只读）")
     ap.add_argument("--wiki-root", help="Wiki 根目录（含 00-总览.md）")
     ap.add_argument("--project-root", help="源码仓库根目录；不传则跳过源码锚点")
@@ -140,9 +147,6 @@ def main():
     ap.add_argument("--json", help="输出 JSON 路径")
     ap.add_argument("--strict", action="store_true", help="有问题时 exit 1（适合 CI/门禁）")
     args = ap.parse_args()
-
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
 
     ROOT, PROJECT_ROOT, BARE_ALIASES = load_config(args)
     if not os.path.isdir(ROOT):
