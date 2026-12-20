@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -45,7 +46,19 @@ def print_help() -> None:
     print("  aaw ledger --root /path/to/project --start")
 
 
+def _force_utf8_stdio() -> None:
+    """Avoid UnicodeEncodeError on legacy consoles (e.g. Windows cp1252) when printing Chinese help."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (ValueError, OSError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _force_utf8_stdio()
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help"):
         print_help()
@@ -65,7 +78,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[aaw] 找不到脚本: {script_path}", file=sys.stderr)
         return 1
 
-    proc = subprocess.run([sys.executable, str(script_path), *rest])
+    child_env = dict(os.environ)
+    child_env["PYTHONIOENCODING"] = "utf-8:replace"
+    proc = subprocess.run([sys.executable, str(script_path), *rest], env=child_env)
     return int(proc.returncode)
 
 
