@@ -66,7 +66,7 @@
 AiAgentWorkflow/
 ├── README.md                          # 本说明（中文）
 ├── README.en.md                       # 英文说明
-├── VERSION                            # 当前语义化版本号（0.3.0）
+├── VERSION                            # 当前语义化版本号（0.4.1）
 ├── pyproject.toml                     # 可选安装为全局 `aaw` CLI（零第三方依赖）
 ├── LICENSE                            # MIT License
 ├── NOTICE                             # 上游开源方法论溯源
@@ -99,7 +99,7 @@ AiAgentWorkflow/
 ├── tools/                             # 通用 CLI 工具与机器门禁
 │   ├── cli.py                         # 统一 CLI 入口（`aaw init / verify / ledger / wiki-*`）
 │   ├── init_project.py                # 一键初始化器（含冲突保护与占位符渲染）
-│   ├── verify_workflow.py             # 通用机器门禁脚本（含 --check-templates 与 --selftest）
+│   ├── verify_workflow.py             # 通用机器门禁脚本（含 --check-templates、--check-repo-leaks 与 --selftest）
 │   └── session_ledger_check.py        # 会话防漏档检查器（支持 Codex / ZCode / Claude hooks）
 │
 └── tests/
@@ -302,7 +302,7 @@ AI  ：1. 判定为 L 级（涉及数据契约与跨模块）
 ```json
 {
   "framework": "AiAgentWorkflow",
-  "framework_version": "0.3.0",
+  "framework_version": "0.4.1",
   "name": "MyGame",
   "project_id": "my-game",
   "mode": "brownfield",
@@ -345,6 +345,7 @@ python tools/session_ledger_check.py --root <PROJECT_ROOT> --end
 
 ```bash
 python tools/verify_workflow.py --check-templates
+python tools/verify_workflow.py --check-repo-leaks
 python tools/verify_workflow.py --selftest
 ```
 
@@ -380,4 +381,4 @@ python tools/verify_workflow.py --selftest
 
 ---
 
-*AiAgentWorkflow `v0.4.0` · MIT License · 最后更新：2026-12-04*
+*AiAgentWorkflow `v0.4.1` · MIT License · 最后更新：2026-12-20*

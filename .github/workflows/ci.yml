@@ -26,6 +26,9 @@ jobs:
       - name: Check templates & packages for business leakage
         run: python tools/verify_workflow.py --check-templates
 
+      - name: Check entire repo (incl. CHANGELOG/README/docs/tests) for leakage
+        run: python tools/verify_workflow.py --check-repo-leaks
+
       - name: Run workflow verifier self-test
         run: python tools/verify_workflow.py --selftest
 
