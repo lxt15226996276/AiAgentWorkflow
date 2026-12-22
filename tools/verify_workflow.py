@@ -55,6 +55,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
     ],
     "task_board_file": "Docs/Current/task-board.md",
     "skill_md": ".opencode/skills/agent-workflow/SKILL.md",
+    "pitfall_schema_since": "2026-12-22",
     "watch_paths": [
         "src",
         "Docs/Plans",
@@ -377,6 +378,196 @@ def _resolve_under_root(root: pathlib.Path, rel_or_abs: str) -> pathlib.Path | N
         return None
 
 
+VALID_OBSTACLE_TYPES = frozenset({
+    "hard_boundary",
+    "tool_debt",
+    "core_blocker",
+    "local_workaround",
+    "spec_contradiction",
+})
+VALID_METHODOLOGY_ACTIONS = frozenset({"keep", "tighten", "fix_tool", "retire"})
+_PITFALL_HEADING_RE = re.compile(
+    r"^##\s+(K-(\d{4})-(\d{2})-(\d{2})(?:-[A-Za-z0-9-]+)?|K-(\d{4})-(\d{2})-\d{3,}|K-(\d{2})(\d{2})-[A-Za-z0-9-]+|坑(\d{4})(\d{2})(\d{2})-\d{2})\b"
+)
+_PITFALL_FILE_YM_RE = re.compile(r"(20\d{2})-(\d{2})")
+_PITFALL_INLINE_DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
+_PITFALL_FIELD_RE = re.compile(r"^\s*[-*]\s*\*\*([^*]+)\*\*\s*[：:]\s*(.*)$")
+_CLIENT_PLACEHOLDER_MARKERS = ("必填", "待填", "如 ", "model-id", "tbd", "todo", "placeholder", "<")
+
+
+def _extract_strict_enum(raw_val: str, valid_set: frozenset[str]) -> str:
+    """Parse a single closed-set enum token; reject multi-choice pipes (`|`) or hyphenated suffixes."""
+    s = raw_val.strip()
+    if not s or "|" in s:
+        return ""
+    if s.startswith("`"):
+        end_bt = s.find("`", 1)
+        if end_bt == -1:
+            return ""
+        tok = s[1:end_bt].strip().lower()
+        rest = s[end_bt + 1:].strip()
+    else:
+        m = re.match(r"^([a-z][a-z0-9_-]*)(.*)$", s, re.I)
+        if not m:
+            return ""
+        tok = m.group(1).lower()
+        rest = m.group(2).strip()
+    if tok not in valid_set:
+        return ""
+    # Allow optional trailing explanation only after clear separator (paren/colon/comma/dash), never extra bare enum words
+    if rest and rest[0] not in ("(", "（", ":", "：", ",", "，", ";", "；", "—", "·"):
+        return ""
+    return tok
+
+
+def _valid_client_model(raw_val: str) -> bool:
+    s = raw_val.strip().strip("`")
+    if not s:
+        return False
+    low = s.lower()
+    if low in {"n/a", "na", "none", "tbd", "todo", "-"}:
+        return False
+    if any(m in low for m in _CLIENT_PLACEHOLDER_MARKERS):
+        return False
+    # Strip optional parenthetical note after client/model pair
+    head = re.split(r"[（(]", s, maxsplit=1)[0].strip()
+    if head.lower() in {"n/a", "na", "none", "tbd", "todo", "-"}:
+        return False
+    if "/" not in head:
+        return False
+    left, right = [p.strip() for p in head.split("/", 1)]
+    if len(left) < 2 or len(right) < 2:
+        return False
+    if left.lower() in {"none", "n/a", "na", "-"} or right.lower() in {"none", "n/a", "na", "-"}:
+        return False
+    return True
+
+
+def check_pitfall_entries(root: pathlib.Path, since_date: str = "") -> dict[str, Any]:
+    """Validate structured pitfall metadata (`client/model`, `obstacle_type`, `methodology_action`).
+
+    Applies to any entry explicitly declaring structured triage fields OR dated >= `since_date`
+    (defaulting to `2026-12-22` in DEFAULT_PROFILE), supporting `K-YYYY-MM-DD-*`, `K-YYYY-MM-NNN`,
+    `K-MMDD-*` (inferring year from `坑清单-YYYY-MM.md`), and `坑YYYYMMDD-NN`.
+    """
+    candidates: list[pathlib.Path] = []
+    cur_dir = root / "Docs/Current"
+    if cur_dir.is_dir():
+        p_main = cur_dir / "pitfall-log.md"
+        if p_main.is_file():
+            candidates.append(p_main)
+        for p_zh in sorted(cur_dir.glob("坑清单*.md")):
+            if p_zh.is_file() and p_zh not in candidates:
+                candidates.append(p_zh)
+
+    checked = 0
+    invalid: list[dict[str, Any]] = []
+    cutover = since_date.strip()
+
+    for pf in candidates:
+        rel = str(pf.relative_to(root)).replace("\\", "/")
+        ym_m = _PITFALL_FILE_YM_RE.search(pf.name)
+        file_year = ym_m.group(1) if ym_m else ""
+        lines = pf.read_text(encoding="utf-8", errors="replace").splitlines()
+        in_fence = False
+        entries: list[tuple[str, int, str, bool, list[str]]] = []
+        cur_id = ""
+        cur_line = 0
+        cur_date = ""
+        cur_exact = False
+        cur_body: list[str] = []
+
+        def _flush() -> None:
+            if cur_id:
+                entries.append((cur_id, cur_line, cur_date, cur_exact, list(cur_body)))
+
+        for idx, line in enumerate(lines, 1):
+            if line.strip().startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            hm = _PITFALL_HEADING_RE.match(line)
+            if hm:
+                _flush()
+                cur_id = hm.group(1)
+                cur_line = idx
+                cur_body = []
+                cur_exact = False
+                if hm.group(2) and hm.group(3) and hm.group(4):
+                    cur_date = f"{hm.group(2)}-{hm.group(3)}-{hm.group(4)}"
+                    cur_exact = True
+                elif hm.group(5) and hm.group(6):
+                    cur_date = f"{hm.group(5)}-{hm.group(6)}-01"
+                elif hm.group(7) and hm.group(8) and file_year:
+                    cur_date = f"{file_year}-{hm.group(7)}-{hm.group(8)}"
+                    cur_exact = True
+                elif hm.group(9) and hm.group(10) and hm.group(11):
+                    cur_date = f"{hm.group(9)}-{hm.group(10)}-{hm.group(11)}"
+                    cur_exact = True
+                else:
+                    cur_date = ""
+                if not cur_exact:
+                    dm = _PITFALL_INLINE_DATE_RE.search(line)
+                    if dm:
+                        cur_date = dm.group(1)
+                        cur_exact = True
+            elif line.startswith("## ") and cur_id:
+                _flush()
+                cur_id = ""
+                cur_body = []
+            elif cur_id:
+                cur_body.append(line)
+        _flush()
+
+        for eid, lineno, edate, exact_date, body in entries:
+            fields: dict[str, str] = {}
+            for bl in body:
+                fm = _PITFALL_FIELD_RE.match(bl)
+                if fm:
+                    key = fm.group(1).strip().lower()
+                    val = fm.group(2).strip()
+                    fields[key] = val
+                if not exact_date:
+                    dm = _PITFALL_INLINE_DATE_RE.search(bl)
+                    if dm:
+                        edate = dm.group(1)
+                        exact_date = True
+
+            has_structured = any(
+                k in fields for k in ("障碍类别", "obstacle_type", "方法论处置", "methodology_action")
+            )
+            after_cutover = bool(cutover and edate and edate >= cutover)
+            if not (has_structured or after_cutover):
+                continue
+
+            checked += 1
+            entry_errs: list[str] = []
+            cm = (
+                fields.get("客户端与模型")
+                or fields.get("client/model")
+                or fields.get("client_model")
+                or ""
+            ).strip()
+            if not _valid_client_model(cm):
+                entry_errs.append("invalid_or_missing_client_model")
+
+            raw_obs = fields.get("障碍类别") or fields.get("obstacle_type") or ""
+            obs_tok = _extract_strict_enum(raw_obs, VALID_OBSTACLE_TYPES)
+            if not obs_tok:
+                entry_errs.append("invalid_obstacle_type")
+
+            raw_act = fields.get("方法论处置") or fields.get("methodology_action") or ""
+            act_tok = _extract_strict_enum(raw_act, VALID_METHODOLOGY_ACTIONS)
+            if not act_tok:
+                entry_errs.append("invalid_methodology_action")
+
+            if entry_errs:
+                invalid.append({"file": f"{rel}:{lineno}", "id": eid, "date": edate, "errors": entry_errs})
+
+    return {"since_date": cutover, "checked": checked, "invalid": invalid}
+
+
 def verify_repo(
     root: pathlib.Path,
     profile: dict[str, Any],
@@ -557,6 +748,11 @@ def verify_repo(
     if unrendered_placeholders:
         errors.append(f"unrendered template placeholders: {unrendered_placeholders}")
 
+    # 8. 结构化坑单/碰壁分诊字段校验（对声明分诊字段或日期 >= pitfall_schema_since 的条目生效，兼容旧账）
+    pitfall_check = check_pitfall_entries(root, since_date=str(profile.get("pitfall_schema_since", "") or ""))
+    if pitfall_check["invalid"]:
+        errors.append(f"invalid structured pitfall entries: {pitfall_check['invalid']}")
+
     return {
         "timestamp": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "root": str(root),
@@ -564,8 +760,8 @@ def verify_repo(
         "evidence_level": "E2",
         "exit_code": 0 if not errors else 1,
         "coverage": {
-            "executed": 7,
-            "compared": len(req_files) + checked_links + checked_sec_refs + len(perm_fixtures) + len(ev_checked) + 1,
+            "executed": 8,
+            "compared": len(req_files) + checked_links + checked_sec_refs + len(perm_fixtures) + len(ev_checked) + 1 + pitfall_check["checked"],
             "skipped": sorted(ignore_ev),
             "skipped_required": unauthorized_skips,
         },
@@ -577,6 +773,7 @@ def verify_repo(
             "evidence_paths": {"checked": ev_checked, "missing_or_empty": ev_missing, "invalid_json": ev_invalid_json},
             "task_graph": task_graph,
             "unrendered_placeholders": unrendered_placeholders,
+            "pitfall_entries": pitfall_check,
         },
         "errors": errors,
     }
@@ -1080,9 +1277,54 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         bad_dotgit.unlink()
         assert r25_bad_git["exit_code"] == 1 and any(x["rule_id"] == "git_ls_files_failed" for x in r25_bad_git["repo_leaks"]), f"Case 25b failed: {r25_bad_git}"
 
+        # Case 26 (Wave A): 结构化坑单/碰壁分诊门禁（默认 cutover 生效、支持 K-MMDD、拦截占位符/多选管道/非法后缀）
+        p_pit = repo / "Docs/Current/pitfall-log.md"
+        orig_pit = p_pit.read_text(encoding="utf-8") if p_pit.exists() else ""
+        p_pit.write_text(
+            "# Pitfall Log\n\n"
+            "## K-2026-11-01-legacy 旧条目无新字段\n- **现象**：历史记录\n\n"
+            "## K-2026-12-22-good 合规结构化条目\n"
+            "- **客户端与模型**：codex / gpt-6.3-astra\n"
+            "- **障碍类别**：`tool_debt`\n"
+            "- **方法论处置**：`fix_tool`（修复路径解析并补回归）\n",
+            encoding="utf-8",
+        )
+        # Uses DEFAULT_PROFILE directly (verifies default pitfall_schema_since=2026-12-22 is active!)
+        r26_ok = verify_repo(repo, dict(DEFAULT_PROFILE))
+        assert r26_ok["exit_code"] == 0 and r26_ok["checks"]["pitfall_entries"]["checked"] == 1, f"Case 26a failed: {r26_ok}"
+
+        bad_pitfalls = [
+            ("post-cutover-missing", "## K-2026-12-22-001 缺全部新字段\n- **现象**：撞墙未分类\n"),
+            ("template-copy-paste", "## K-2026-12-22-002 原样复制模板\n- **客户端与模型**：如 codex / model-id（必填）\n- **障碍类别**：`hard_boundary` | `tool_debt`\n- **方法论处置**：`keep` | `retire`\n"),
+            ("client-only-no-model", "## K-2026-12-22-003 缺模型\n- **客户端与模型**：codex\n- **障碍类别**：`tool_debt`\n- **方法论处置**：`fix_tool`\n"),
+            ("na-slash-placeholder", "## K-2026-12-22-004 N/A 占位符\n- **客户端与模型**：N/A\n- **障碍类别**：`tool_debt`\n- **方法论处置**：`fix_tool`\n"),
+            ("hyphen-invalid-suffix", "## K-2026-11-01-bad-enum 非法后缀\n- **客户端与模型**：zcode / glm-5.4\n- **障碍类别**：`tool_debt-NOT_VALID`\n- **方法论处置**：`fix_tool-X`\n"),
+            ("pipe-mixed-enum", "## K-2026-11-01-pipe-enum 多选管道\n- **客户端与模型**：zcode / glm-5.4\n- **障碍类别**：hard_boundary | magic_guess\n- **方法论处置**：keep | retire\n"),
+        ]
+        for lbl, body_txt in bad_pitfalls:
+            p_pit.write_text("# Pitfall Log\n\n" + body_txt, encoding="utf-8")
+            r26_bad = verify_repo(repo, dict(DEFAULT_PROFILE))
+            assert r26_bad["exit_code"] == 1 and r26_bad["checks"]["pitfall_entries"]["invalid"], f"Case 26 ({lbl}) failed: {r26_bad}"
+
+        # Also test real-world `坑清单-2026-12.md` with `K-1201-*` (pre-cutover passes) vs `K-1222-*` (even referencing older date in title!)
+        p_zh_pit = repo / "Docs/Current/坑清单-2026-12.md"
+        p_pit.write_text(orig_pit or "# Pitfall Log\n", encoding="utf-8")
+        p_zh_pit.write_text("# 坑清单\n\n## K-1201-LEGACY 旧条目\n- **现象**：历史记录\n", encoding="utf-8")
+        r26_zh_ok = verify_repo(repo, dict(DEFAULT_PROFILE))
+        assert r26_zh_ok["exit_code"] == 0, f"Case 26 zh-legacy failed: {r26_zh_ok}"
+        p_zh_pit.write_text("# 坑清单\n\n## K-1222-NEW 复盘 2026-11-09 缺字段\n- **现象**：标题带旧日期仍应按 K-1222 强校\n", encoding="utf-8")
+        r26_zh_bad = verify_repo(repo, dict(DEFAULT_PROFILE))
+        p_zh_pit.unlink()
+        assert r26_zh_bad["exit_code"] == 1 and r26_zh_bad["checks"]["pitfall_entries"]["invalid"], f"Case 26 zh-new failed: {r26_zh_bad}"
+
+        if orig_pit:
+            p_pit.write_text(orig_pit, encoding="utf-8")
+        elif p_pit.exists():
+            p_pit.unlink()
+
         print(
-            "[PASS] --selftest: baseline + 25 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
-            f"zero-echo full-repo leak scan, binary magic header anti-spoof, fail-closed git/terms, {len(profile_names)} profiles) ALL PASSED"
+            "[PASS] --selftest: baseline + 26 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
+            f"zero-echo full-repo leak scan, binary magic header anti-spoof, fail-closed git/terms, pitfall triage schema, {len(profile_names)} profiles) ALL PASSED"
         )
         return 0
 
