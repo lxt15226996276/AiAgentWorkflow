@@ -62,7 +62,7 @@ Using multiple AI coding agents on a real codebase quickly hits four recurring f
 ```text
 AiAgentWorkflow/
 ├── README.md / README.en.md          # Documentation (ZH / EN)
-├── VERSION / pyproject.toml          # Semantic version (0.4.3) & optional `aaw` CLI install
+├── VERSION / pyproject.toml          # Semantic version (0.4.4) & optional `aaw` CLI install
 ├── LICENSE / NOTICE / CHANGELOG.md / CONTRIBUTING.md
 ├── .github/workflows/ci.yml          # GitHub Actions CI (Ubuntu + Windows)
 ├── docs/
@@ -165,4 +165,4 @@ It **does not replace**: real compiler builds (G0), runtime smoke/E2E tests (G3/
 
 ---
 
-*AiAgentWorkflow `v0.4.3` · MIT License · Last updated: 2026-12-21*
+*AiAgentWorkflow `v0.4.4` · MIT License · Last updated: 2026-12-22*

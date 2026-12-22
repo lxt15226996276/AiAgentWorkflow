@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-agent-workflow"
-version = "0.4.3"
+version = "0.4.4"
 description = "A portable, machine-verifiable collaboration workflow framework for multi-AI coding clients."
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -2,6 +2,12 @@
 
 All notable changes to **AiAgentWorkflow** will be documented in this file.
 
+## [0.4.4] - 2026-12-22
+
+### Added
+- **碰壁五类分诊与可证伪方法论修订（`framework/constraints/solve-loop.md`、`docs/concepts.md`、`framework/project-template/Docs/Architecture/00-workflow-system.md`）**：明确 `hard_boundary` / `tool_debt` / `core_blocker` / `local_workaround` / `spec_contradiction` 五类障碍的可观测判据与唯一合法动作，并将方法论条款本身纳入 `keep / tighten / fix_tool / retire` 可证伪修订闭环（不给 S 级任务新增表单税）。
+- **结构化坑单校验门禁（`framework/project-template/Docs/Current/pitfall-log.md`、`tools/verify_workflow.py`、`framework/profiles/generic/profile.json`）**：坑单模板升级为 `K-YYYY-MM-DD-001` 并新增 `客户端与模型`、`障碍类别`、`方法论处置` 三字段；`verify_workflow.py` 新增默认 `pitfall_schema_since = "2026-12-22"` 的闭集校验（兼容历史旧账，拒绝占位符、管道多选符与单段模型名），并扩充 `--selftest` 至 26 项故障注入用例。
+
 ## [0.4.3] - 2026-12-21
 
 ### Fixed
