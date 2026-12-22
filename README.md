@@ -66,7 +66,7 @@
 AiAgentWorkflow/
 ├── README.md                          # 本说明（中文）
 ├── README.en.md                       # 英文说明
-├── VERSION                            # 当前语义化版本号（0.4.4）
+├── VERSION                            # 当前语义化版本号（0.4.5）
 ├── pyproject.toml                     # 可选安装为全局 `aaw` CLI（零第三方依赖）
 ├── LICENSE                            # MIT License
 ├── NOTICE                             # 上游开源方法论溯源
@@ -302,7 +302,7 @@ AI  ：1. 判定为 L 级（涉及数据契约与跨模块）
 ```json
 {
   "framework": "AiAgentWorkflow",
-  "framework_version": "0.4.4",
+  "framework_version": "0.4.5",
   "name": "MyGame",
   "project_id": "my-game",
   "mode": "brownfield",
@@ -381,4 +381,4 @@ python tools/verify_workflow.py --selftest
 
 ---
 
-*AiAgentWorkflow `v0.4.4` · MIT License · 最后更新：2026-12-22*
+*AiAgentWorkflow `v0.4.5` · MIT License · 最后更新：2026-12-22*

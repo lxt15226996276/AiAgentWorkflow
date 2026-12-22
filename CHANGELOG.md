@@ -2,6 +2,12 @@
 
 All notable changes to **AiAgentWorkflow** will be documented in this file.
 
+## [0.4.5] - 2026-12-22
+
+### Added
+- **所有权账本与安全拔桩（`tools/init_project.py`）**：初始化写入 `managed_files`（含 `sha256`、`template_sha256`、`origin`）、`preexisting_skipped` 与 `ledger_self_sha256`；新增默认预览的 `--eject [--dry-run|--apply]`，仅移除未改动的受管文件并保留既有业务文件、用户已改文件及已自定义账本；写入侧与拔桩侧均启用逐级 reparse/symlink 校验防目录联接穿透；`--skip-existing` 增量补装可刷新重新创建受管文件的哈希并在账本读写失败时 fail-closed 返回非零退出码与未登记清单。
+- **模板内容漂移检测与紧缩摘要 CLI（`tools/diff_upgrade.py`、`tools/verify_workflow.py`）**：`diff_upgrade.py` 新增模板内容 SHA-256 漂移识别、`stack_profile` 回退、旧版无指纹模板 `unverifiable_legacy_template_files` 显式标记，并在缺失 `AGENTS.md` 时保留原 `--mode`/`--profile`；`verify_workflow.py` 新增 `--compact` 终端摘要（精确填充失败项 `failed_checks`），`--selftest` 扩充至 29 项故障与回归用例。
+
 ## [0.4.4] - 2026-12-22
 
 ### Added

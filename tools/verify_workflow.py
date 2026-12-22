@@ -1322,9 +1322,161 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         elif p_pit.exists():
             p_pit.unlink()
 
+        # Case 27 (Station 3/4): init_project 落盘文件归属与哈希 + --eject --dry-run / --apply 干净拔桩不伤业务与人工修改
+        import diff_upgrade  # noqa: E402
+        eject_dir = tmp_path / "eject_demo"
+        eject_dir.mkdir()
+        pre_agents = "# Preexisting Team AGENTS\nKeep me untouched.\n"
+        (eject_dir / "AGENTS.md").write_text(pre_agents, encoding="utf-8")
+        (eject_dir / "business_game.py").write_text("SCORE = 42\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc27_init = init_project.main([
+                "--target", str(eject_dir), "--name", "EjectDemo", "--profile", "unity-2022",
+                "--mode", "replicate", "--skip-existing",
+            ])
+        assert rc27_init == 0, f"Case 27a init rc={rc27_init}"
+        led27 = json.loads((eject_dir / "workflow.profile.json").read_text(encoding="utf-8"))
+        assert "AGENTS.md" in led27.get("preexisting_skipped", []) and "AGENTS.md" not in led27.get("managed_files", {}), f"Case 27a ownership wrong: {led27}"
+        # Customize one framework-created file after install
+        mod_rel = "Docs/Current/session-active.md"
+        assert mod_rel in led27["managed_files"], f"Case 27b missing {mod_rel}"
+        (eject_dir / mod_rel).write_text("# Custom Session Notes\nDo not delete!\n", encoding="utf-8")
+        # Dry-run eject must delete nothing
+        buf_dry = io.StringIO()
+        with contextlib.redirect_stdout(buf_dry):
+            rc27_dry = init_project.main(["--target", str(eject_dir), "--eject", "--dry-run"])
+        dry27 = json.loads(buf_dry.getvalue())
+        assert rc27_dry == 0 and dry27["dry_run"] is True and mod_rel in dry27["preserve_locally_modified"], f"Case 27c dry-run: {dry27}"
+        assert len(dry27["removable_unmodified"]) >= 5 and dry27["removed"] == [], f"Case 27c unexpected removal: {dry27}"
+        # Apply eject must remove ONLY unmodified framework files while keeping preexisting, modified, and business files
+        buf_app = io.StringIO()
+        with contextlib.redirect_stdout(buf_app):
+            rc27_app = init_project.main(["--target", str(eject_dir), "--eject", "--apply"])
+        app27 = json.loads(buf_app.getvalue())
+        assert rc27_app == 0 and len(app27["removed"]) >= 5, f"Case 27d apply: {app27}"
+        assert (eject_dir / "AGENTS.md").read_text(encoding="utf-8") == pre_agents, "Case 27d damaged preexisting AGENTS.md"
+        assert (eject_dir / "business_game.py").read_text(encoding="utf-8") == "SCORE = 42\n", "Case 27d damaged business file"
+        assert (eject_dir / mod_rel).read_text(encoding="utf-8") == "# Custom Session Notes\nDo not delete!\n", "Case 27d damaged modified file"
+        assert not (eject_dir / app27["removed"][0]).exists(), "Case 27d unmodified managed file still exists"
+
+        # Case 27e (P0-02): Customizing workflow.profile.json itself MUST prevent --eject --apply from deleting the ledger
+        led_mod_dir = tmp_path / "eject_mod_ledger"
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert init_project.main(["--target", str(led_mod_dir), "--name", "LedMod", "--profile", "generic"]) == 0
+        lp27 = led_mod_dir / "workflow.profile.json"
+        lp27_data = json.loads(lp27.read_text(encoding="utf-8"))
+        lp27_data["custom_user_setting"] = {"keep": True}
+        lp27_raw = json.dumps(lp27_data, ensure_ascii=False, indent=2) + "\n"
+        lp27.write_text(lp27_raw, encoding="utf-8")
+        buf_lm = io.StringIO()
+        with contextlib.redirect_stdout(buf_lm):
+            assert init_project.main(["--target", str(led_mod_dir), "--eject", "--apply"]) == 0
+        lm_rep = json.loads(buf_lm.getvalue())
+        assert lm_rep["removed_ledger"] is False and "workflow.profile.json" in lm_rep["preserve_locally_modified"], f"Case 27e: {lm_rep}"
+        assert lp27.is_file() and lp27.read_text(encoding="utf-8") == lp27_raw, "Case 27e modified ledger was altered or deleted!"
+
+        # Case 27f (P1-05): --skip-existing incremental add merges new & re-created managed files without claiming preexisting;
+        # ledger write failure MUST return non-zero and report unregistered files.
+        inc_dir = tmp_path / "eject_incremental"
+        inc_dir.mkdir()
+        (inc_dir / "AGENTS.md").write_text("# Old\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert init_project.main(["--target", str(inc_dir), "--name", "IncDemo", "--skip-existing"]) == 0
+        # Simulate stale hash on a previously managed file, delete it, then re-create via --skip-existing -> hash must refresh!
+        inc_lp = inc_dir / "workflow.profile.json"
+        inc_led0 = json.loads(inc_lp.read_text(encoding="utf-8"))
+        recreate_rel = "Docs/Current/task-board.md"
+        inc_led0["managed_files"][recreate_rel]["sha256"] = "0" * 64
+        inc_led0["ledger_self_sha256"] = init_project._canonical_ledger_self_sha(inc_led0)
+        inc_lp.write_text(json.dumps(inc_led0, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        (inc_dir / recreate_rel).unlink()
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert init_project.main(["--target", str(inc_dir), "--name", "IncDemo", "--skip-existing", "--codex-skill-dir"]) == 0
+        inc_led = json.loads(inc_lp.read_text(encoding="utf-8"))
+        assert any(k.startswith(".agents/skills/") for k in inc_led["managed_files"]), f"Case 27f incremental merge missing: {list(inc_led['managed_files'])[:5]}"
+        assert "AGENTS.md" not in inc_led["managed_files"], "Case 27f falsely claimed preexisting AGENTS.md"
+        assert inc_led["managed_files"][recreate_rel]["sha256"] != "0" * 64, "Case 27f P1-05A: recreated managed file kept stale hash!"
+        buf_inc_ej = io.StringIO()
+        with contextlib.redirect_stdout(buf_inc_ej):
+            assert init_project.main(["--target", str(inc_dir), "--eject", "--dry-run"]) == 0
+        inc_ej = json.loads(buf_inc_ej.getvalue())
+        assert recreate_rel in inc_ej["removable_unmodified"] and recreate_rel not in inc_ej["preserve_locally_modified"], f"Case 27f P1-05A eject mismatch: {inc_ej}"
+        # P1-05B: Unwritable/corrupt ledger during incremental write MUST fail non-zero with unregistered_written_files
+        (inc_dir / recreate_rel).unlink()
+        inc_lp.write_text("{corrupt json", encoding="utf-8")
+        buf_led_err = io.StringIO()
+        with contextlib.redirect_stdout(buf_led_err):
+            rc_led_err = init_project.main(["--target", str(inc_dir), "--name", "IncDemo", "--skip-existing"])
+        led_err = json.loads(buf_led_err.getvalue())
+        assert rc_led_err != 0 and led_err.get("error") == "LEDGER_UPDATE_FAILED" and recreate_rel in (led_err.get("unregistered_written_files") or []), f"Case 27f P1-05B: rc={rc_led_err} {led_err}"
+
+        # Case 27g (P0-01): Directory junction/reparse under managed path MUST NOT delete external target
+        if sys.platform == "win32":
+            j_dir = tmp_path / "eject_junc"
+            ext_biz = tmp_path / "ext_biz_dir"
+            ext_biz.mkdir()
+            with contextlib.redirect_stdout(io.StringIO()):
+                assert init_project.main(["--target", str(j_dir), "--name", "JuncDemo"]) == 0
+            # Replace Docs/Current with a junction to ext_biz holding identical session-active.md content
+            sa_bytes = (j_dir / "Docs" / "Current" / "session-active.md").read_bytes()
+            (ext_biz / "session-active.md").write_bytes(sa_bytes)
+            shutil.rmtree(j_dir / "Docs" / "Current")
+            jp = subprocess.run(["cmd", "/c", "mklink", "/J", str(j_dir / "Docs" / "Current"), str(ext_biz)], capture_output=True, text=True)
+            if jp.returncode == 0:
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        assert init_project.main(["--target", str(j_dir), "--eject", "--apply"]) == 0
+                    assert (ext_biz / "session-active.md").is_file(), "Case 27g P0-01: eject deleted file through directory junction!"
+                finally:
+                    subprocess.run(["cmd", "/c", "rmdir", str(j_dir / "Docs" / "Current")], capture_output=True)
+
+        # Case 28 (Station 1/4): diff_upgrade 识别模板内容漂移，并在缺 AGENTS.md 时保留原 --mode 与 --profile
+        up_dir = tmp_path / "upgrade_demo"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc28_init = init_project.main([
+                "--target", str(up_dir), "--name", "UpgradeDemo", "--profile", "unity-2022", "--mode", "replicate",
+            ])
+        assert rc28_init == 0
+        (up_dir / "AGENTS.md").unlink()
+        led28 = json.loads((up_dir / "workflow.profile.json").read_text(encoding="utf-8"))
+        # Simulate upstream template drift on one managed file
+        drift_target = "Docs/Current/task-board.md"
+        led28["managed_files"][drift_target]["template_sha256"] = "0" * 64
+        (up_dir / "workflow.profile.json").write_text(json.dumps(led28, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        rep28 = diff_upgrade.build_diff_report(up_dir)
+        assert rep28["upgrade_needed"] is True and "AGENTS.md" in rep28["missing_template_files"], f"Case 28a: {rep28}"
+        assert drift_target in rep28["template_drifted_files"], f"Case 28b drift missed: {rep28}"
+        assert "--profile unity-2022" in rep28["safe_next_step"] and "--mode replicate" in rep28["safe_next_step"], f"Case 28c dropped mode/profile: {rep28['safe_next_step']}"
+
+        # Case 29 (Station 3/4): --json-out 搭配 --compact 写盘完整 JSON、终端仅吐紧凑摘要
+        out29 = tmp_path / "verify_compact.json"
+        r29 = subprocess.run(
+            [
+                sys.executable, "-I", "-B", str(pathlib.Path(__file__).resolve()),
+                "--root", str(repo), "--json-out", str(out29), "--compact",
+            ],
+            capture_output=True, text=True, encoding="utf-8", timeout=60,
+        )
+        assert r29.returncode == 0 and out29.is_file(), f"Case 29a failed rc={r29.returncode}: {r29.stdout} {r29.stderr}"
+        full29 = json.loads(out29.read_text(encoding="utf-8"))
+        compact29 = json.loads(r29.stdout)
+        assert len(r29.stdout.splitlines()) <= 10 and len(r29.stdout) < len(out29.read_text(encoding="utf-8")), f"Case 29b not compact: {r29.stdout}"
+        assert compact29["exit_code"] == 0 and full29["exit_code"] == 0 and compact29["json_out"], f"Case 29c: {compact29}"
+        # Case 29d (P2-01): Failing --compact run MUST populate failed_checks (never exit_code=1 with empty failed_checks)
+        r29_bad = subprocess.run(
+            [
+                sys.executable, "-I", "-B", str(pathlib.Path(__file__).resolve()),
+                "--root", str(tmp_path / "nonexistent_compact"), "--compact",
+            ],
+            capture_output=True, text=True, encoding="utf-8", timeout=60,
+        )
+        c29_bad = json.loads(r29_bad.stdout)
+        assert r29_bad.returncode == 1 and c29_bad["exit_code"] == 1 and len(c29_bad["failed_checks"]) >= 1, f"Case 29d: {c29_bad}"
+
         print(
-            "[PASS] --selftest: baseline + 26 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
-            f"zero-echo full-repo leak scan, binary magic header anti-spoof, fail-closed git/terms, pitfall triage schema, {len(profile_names)} profiles) ALL PASSED"
+            "[PASS] --selftest: baseline + 29 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
+            f"zero-echo full-repo leak scan, binary magic header anti-spoof, fail-closed git/terms, pitfall triage schema, "
+            f"ownership/eject, diff_upgrade drift+profile, compact CLI, {len(profile_names)} profiles) ALL PASSED"
         )
         return 0
 
@@ -1348,6 +1500,7 @@ def main() -> int:
     parser.add_argument("--profile", default="", help="Optional path to profile.json")
     parser.add_argument("--task-id", default="VERIFY-001", help="Task ID recorded in json-out")
     parser.add_argument("--json-out", default="", help="Optional path to write JSON report")
+    parser.add_argument("--compact", action="store_true", help="Print a compact <=10-line summary to stdout instead of full JSON")
     parser.add_argument("--skip-self-json", action="append", default=[], help="Relative evidence path being produced in this run")
     parser.add_argument("--forbidden-terms-file", default="", help="Optional path to private forbidden-terms list (one per line)")
     parser.add_argument("--require-forbidden-terms", action="store_true", help="Fail closed if zero custom forbidden terms were loaded")
@@ -1407,7 +1560,41 @@ def main() -> int:
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.compact:
+        checks_obj = report.get("checks") or {}
+        failed_checks: list[str] = []
+        if (checks_obj.get("required_files") or {}).get("missing"):
+            failed_checks.append("required_files")
+        if (checks_obj.get("markdown_links") or {}).get("broken"):
+            failed_checks.append("markdown_links")
+        if (checks_obj.get("section_refs") or {}).get("invalid"):
+            failed_checks.append("section_refs")
+        oc = checks_obj.get("opencode_permissions") or {}
+        if oc.get("fixture_failures") or (oc.get("parsed") is False and oc.get("fixture_count", 0) > 0):
+            failed_checks.append("opencode_permissions")
+        ev = checks_obj.get("evidence_paths") or {}
+        if ev.get("missing_or_empty") or ev.get("invalid_json"):
+            failed_checks.append("evidence_paths")
+        tg = checks_obj.get("task_graph") or {}
+        if isinstance(tg, dict) and any(tg.get(k) for k in ("cycles", "missing_deps", "invalid", "errors")):
+            failed_checks.append("task_graph")
+        if checks_obj.get("unrendered_placeholders"):
+            failed_checks.append("unrendered_placeholders")
+        if (checks_obj.get("pitfall_entries") or {}).get("invalid"):
+            failed_checks.append("pitfall_entries")
+        if int(report["exit_code"]) != 0 and not failed_checks and report.get("errors"):
+            failed_checks.append("general_errors")
+        compact = {
+            "exit_code": int(report["exit_code"]),
+            "task_id": report.get("task_id"),
+            "base_commit": str(report.get("base_commit") or "")[:12],
+            "error_count": len(report.get("errors") or []),
+            "failed_checks": failed_checks,
+            "json_out": args.json_out or None,
+        }
+        print(json.dumps(compact, ensure_ascii=False))
+    else:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
     return int(report["exit_code"])
 
 
