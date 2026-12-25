@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Session handoff checks now reject empty or heading-only ledgers. The new template uses a three-line goal, revision and next check in the existing session page. Legacy nonempty free-form ledgers remain supported. The optional start reminder only points to the local record. Source interpretation and actual session recovery still require independent verification.
+
 - Optional local order and handoff checks in tools/lead_review.py. Verifies the current revision, two independent drafts when specified, limits, handoff records and evidence files. A matching packet is eligible for review only. No automatic dispatch.
 
 

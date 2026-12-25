@@ -24,6 +24,7 @@ import json
 import os
 import pathlib
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -602,6 +603,7 @@ def verify_repo(
     link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
     broken_links: list[dict[str, str]] = []
     checked_links = 0
+    handoff = {"checked": False, "structured": False, "error": ""}
     md_files = list(root.glob("*.md")) + list((root / "Docs").rglob("*.md"))
     skill_rel = profile.get("skill_md", ".opencode/skills/agent-workflow/SKILL.md")
     skill_md = root / skill_rel
@@ -617,6 +619,13 @@ def verify_repo(
         if exclude_prefixes and any(rel.startswith(pref) for pref in exclude_prefixes):
             continue
         text = md.read_text(encoding="utf-8")
+        if rel == "Docs/Current/session-active.md" and rel in req_files:
+            # Only load the verifier's sibling, never a module in the target project.
+            ledger = pathlib.Path(__file__).resolve().with_name("session_ledger_check.py")
+            structured, issue = runpy.run_path(str(ledger))["inspect_handoff"](text)
+            handoff.update(checked=True, structured=structured, error=issue)
+            if issue:
+                errors.append("invalid session handoff: " + issue)
         marker = exclude_markers.get(rel)
         if marker and marker in text:
             text = text.split(marker, 1)[0]
@@ -760,8 +769,8 @@ def verify_repo(
         "evidence_level": "E2",
         "exit_code": 0 if not errors else 1,
         "coverage": {
-            "executed": 8,
-            "compared": len(req_files) + checked_links + checked_sec_refs + len(perm_fixtures) + len(ev_checked) + 1 + pitfall_check["checked"],
+            "executed": 8 + int(handoff["checked"]),
+            "compared": len(req_files) + checked_links + checked_sec_refs + len(perm_fixtures) + len(ev_checked) + 1 + pitfall_check["checked"] + int(handoff["checked"]),
             "skipped": sorted(ignore_ev),
             "skipped_required": unauthorized_skips,
         },
@@ -774,6 +783,7 @@ def verify_repo(
             "task_graph": task_graph,
             "unrendered_placeholders": unrendered_placeholders,
             "pitfall_entries": pitfall_check,
+            "session_handoff": handoff,
         },
         "errors": errors,
     }
@@ -961,7 +971,6 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         print("[FAIL] --selftest requires Python assertions enabled (do not run with -O)", file=sys.stderr)
         return 1
     # Check the opt-in packet reviewer in isolation without changing legacy validation.
-    import runpy
     runpy.run_path(str(framework_root / "tools/lead_review.py"))["selftest"]()
     fixture_src = framework_root / FIXTURE_REL
     if not fixture_src.exists():
@@ -1199,7 +1208,7 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         (sl_proj / "Docs/Current").mkdir(parents=True)
         (sl_proj / "src").mkdir()
         sa = sl_proj / "Docs/Current/session-active.md"
-        sa.write_text("# active\n", encoding="utf-8")
+        sa.write_text("# active\nLegacy record\n", encoding="utf-8")
         os.utime(sa, (1700000000, 1700000000))
         sf = sl_proj / "src/app.py"
         sf.write_text("x = 1\n", encoding="utf-8")
@@ -1476,8 +1485,33 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         c29_bad = json.loads(r29_bad.stdout)
         assert r29_bad.returncode == 1 and c29_bad["exit_code"] == 1 and len(c29_bad["failed_checks"]) >= 1, f"Case 29d: {c29_bad}"
 
+        # Case 30: changing the timestamp cannot repair an empty handoff or clear a pending marker.
+        pending = sl_proj / session_ledger_check.MARKER_REL
+        valid = "<!-- aaw:resume -->\n- 初心：goal\n- 演变：change\n- 实践：check-private-123\n"
+        page = repo / session_ledger_check.HANDOFF_REL
+        original = page.read_bytes()
+        for bad in ("", "# Title\n<!-- note -->", valid.split("- 实践")[0],
+                    valid.replace("goal", "  "), valid + "- 演变：other\n", valid + valid,
+                    valid.replace("change", "<!-- only a comment -->")):
+            sa.write_text(bad, encoding="utf-8")
+            page.write_text(bad, encoding="utf-8")
+            for stage in ("start", "end"):
+                rc, lines = session_ledger_check.run_check(sl_proj, stage, write_marker=True)
+                assert rc == 2 and pending.exists() and "check-private" not in str(lines), "Case 30 invalid handoff"
+            report = verify_repo(repo, dict(DEFAULT_PROFILE))
+            assert report["exit_code"] == 1 and report["checks"]["session_handoff"]["error"], "Case 30 verify"
+        page.write_bytes(original)
+        sa.write_text(valid, encoding="utf-8-sig")
+        newer = pending.stat().st_mtime + 10
+        os.utime(sa, (newer, newer))
+        rc, lines = session_ledger_check.run_check(sl_proj, "start", write_marker=True)
+        assert rc == 0 and not pending.exists() and "check-private" not in str(lines), "Case 30 repaired"
+        assert session_ledger_check.HANDOFF_REL in str(lines), "Case 30 missing prompt"
+        sa.write_text("Legacy free-form handoff", encoding="utf-8")
+        assert session_ledger_check.run_check(sl_proj, "start") == (0, []), "Case 30 legacy"
+
         print(
-            "[PASS] --selftest: baseline + 29 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
+            "[PASS] --selftest: baseline + 30 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
             f"zero-echo full-repo leak scan, binary magic header anti-spoof, fail-closed git/terms, pitfall triage schema, "
             f"ownership/eject, diff_upgrade drift+profile, compact CLI, {len(profile_names)} profiles) ALL PASSED"
         )
@@ -1568,6 +1602,8 @@ def main() -> int:
         failed_checks: list[str] = []
         if (checks_obj.get("required_files") or {}).get("missing"):
             failed_checks.append("required_files")
+        if (checks_obj.get("session_handoff") or {}).get("error"):
+            failed_checks.append("session_handoff")
         if (checks_obj.get("markdown_links") or {}).get("broken"):
             failed_checks.append("markdown_links")
         if (checks_obj.get("section_refs") or {}).get("invalid"):

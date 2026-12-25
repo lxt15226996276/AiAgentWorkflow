@@ -12,7 +12,7 @@
 原理：
   读取目标项目根目录的 `workflow.profile.json`（若存在）中的 `watch_paths` 与 `ledger_files`，
   比较代码/文档最新修改时间（mtime）与台账（如 `Docs/Current/session-active.md`）最新 mtime。
-  动过工程文件但台账未跟进 → 写 `Docs/Current/.ledger-pending.md` 并在下班开场时醒目提醒。
+  先核交接结构，再检查时间。默认只读；仅显式 --write-marker 写入或清理待补档标记。
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ import argparse
 import datetime
 import json
 import pathlib
+import re
+import stat
 import sys
 from typing import Any
 
@@ -40,6 +42,29 @@ DEFAULT_LEDGERS = [
 ]
 
 MARKER_REL = "Docs/Current/.ledger-pending.md"
+HANDOFF_REL = "Docs/Current/session-active.md"
+RESUME_MARK = "<!-- aaw:resume -->"
+
+
+def inspect_handoff(text: str) -> tuple[bool, str]:
+    """Check structure only. Never return user text, links or commands to a hook."""
+    text = text.lstrip("\ufeff")
+    visible = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    if not any(s.strip() and not re.match(r"^\s*#{1,6}(?:\s|$)", s) for s in visible.splitlines()):
+        return False, "交接页空白或仅有标题，请核原始需求再接续。"
+    markers = [i for i, s in enumerate(text.splitlines()) if s.strip() == RESUME_MARK]
+    if not markers:
+        return False, ""  # legacy free-form handoff
+    if len(markers) != 1:
+        return True, "交接标记重复，请保留当前一份。"
+    section = "\n".join(text.splitlines()[markers[0] + 1:])
+    section = re.split(r"^#{1,6}\s", section, maxsplit=1, flags=re.M)[0]
+    section = re.sub(r"<!--.*?-->", "", section, flags=re.S)
+    for key in ("初心", "演变", "实践"):
+        fields = re.findall(rf"^- {key}[：:](.*)$", section, flags=re.M)
+        if len(fields) != 1 or not fields[0].strip():
+            return True, f"交接项「{key}」需在标记后单列一行且非空。"
+    return True, ""
 
 
 def load_config(root: pathlib.Path) -> tuple[list[str], list[str]]:
@@ -98,13 +123,38 @@ def fmt_ts(ts: float) -> str:
 
 
 def run_check(root: pathlib.Path, mode: str, write_marker: bool = False) -> tuple[int, list[str]]:
+    path = root / HANDOFF_REL
+    active = False
+    try:
+        current = root
+        for part in pathlib.PurePosixPath(HANDOFF_REL).parts:
+            current /= part
+            if current.is_symlink() or (current.exists() and
+                    getattr(current.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                return 2, ["[session-ledger] 交接路径含链接或重解析点，请核实项目边界。"]
+        if path.exists():
+            if not path.is_file():
+                return 2, ["[session-ledger] 交接页不是常规文件。"]
+            active, error = inspect_handoff(path.read_text(encoding="utf-8-sig"))
+            if error:
+                return 2, ["[session-ledger] " + error]
+    except (OSError, UnicodeError):
+        return 2, ["[session-ledger] 无法读取 UTF-8 交接页，请核实文件。"]
+    code, lines = _check_freshness(root, mode, write_marker)
+    if active and mode == "start":
+        lines.append(f"[session-ledger] 请读 {HANDOFF_REL} 的「下一班第一步」。"
+                     "行动前对照相关原话和后续修订，区分用户决定、助手建议和未验证结果。")
+    return code, lines
+
+
+def _check_freshness(root: pathlib.Path, mode: str, write_marker: bool) -> tuple[int, list[str]]:
     watch_paths, ledger_files = load_config(root)
     marker = root / MARKER_REL
     ledger_set = {x.replace("\\", "/") for x in ledger_files}
     ledger_set.add(MARKER_REL)
 
     lines: list[str] = []
-    primary_ledger = root / "Docs/Current/session-active.md"
+    primary_ledger = root / HANDOFF_REL
     existing_ledgers = [root / x for x in ledger_files if (root / x).exists()]
     if primary_ledger.exists():
         # 主台账 session-active.md 必须跟进，不能仅靠改动 task-board.md 掩盖漏写交接

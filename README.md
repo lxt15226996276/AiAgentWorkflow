@@ -37,8 +37,8 @@
 | **身份指纹防串台** | `Docs/Current/project-fingerprint.md` 用稳定项目 ID + 技术栈签名校验工作区，不因换机路径变化误报 |
 | **契约式交接 + 防膨胀归档** | `session-active.md` 只保留当前班次与最近摘要，旧班次沉淀到 `IterationLogs/` 与 `Archive/` |
 | **Mode × Profile 双维适配** | 4 种项目形态（`learning` / `prototype` / `replicate` / `brownfield`）× 4 个技术栈包（`generic` / `unity-2022` / `web-minigame` / `learning-minimal`） |
-| **内置机器门禁与反证测试** | `tools/verify_workflow.py` 检查必需文件、Markdown 断链、`AGENTS.md §x.y` 引用、权限回归、证据 JSON 与任务依赖图 DAG，自带 25 项 `--selftest` |
-| **会话防漏档检查器** | `tools/session_ledger_check.py` 比对工程改动与台账更新时间，拦截“改了代码没回写进度” |
+| **内置机器门禁与反证测试** | `tools/verify_workflow.py` 检查必需文件、Markdown 断链、`AGENTS.md §x.y` 引用、权限回归、证据 JSON 与任务依赖图 DAG，自带故障注入自测 |
+| **会话防漏档检查器** | `tools/session_ledger_check.py` 检查交接结构与更新时间，提示接手者核对原意 |
 | **自适应项目 Wiki 子框架** | `packages/wiki-framework/` 先探测项目真实规模（`skip` / `light` / `standard` / `full`），按需生成 Obsidian 双链知识库并审计源码行号 |
 
 ---
@@ -245,6 +245,23 @@ python tools/verify_workflow.py \
 - **`packages/wiki-framework/`（自适应 Wiki 子框架）**：只读探测器 `project_profiler.py` 自动识别语言、规模与引擎，推荐 `skip` / `light` / `standard` / `full` 四档方案；`wiki_audit.py` 校验双链、frontmatter 与源码行号锚点。
 
 ---
+
+## 长对话如何接续
+
+助手在原有 `Docs/Current/session-active.md` 的「下一班第一步」维护三行，发生变化才更新。用一次演示交接举例：
+
+```markdown
+<!-- aaw:resume -->
+- 初心：让读者能独立复现实验并讲给同伴。依据为任务说明第 2 项。
+- 演变：本轮只换了例子。演示方案是助手建议，尚未得到读者反馈。
+- 实践：检查读者能否解释新样例的结果。演示跑通只证明示例可用。
+```
+
+接续时先对照当前请求。只查会改变下一步的原话和后续证据，区分用户决定、助手建议与未验证推断。无需用户填表。普通短问直接回答。
+
+新模板包含标记。旧项目可手工增量合并上例，先保留本项目实际进度与来源。已有非空自由格式继续兼容。空白或仅有标题、注释的交接页会报错。带标记时三项须各出现一次并有内容。检查器无法判断原意是否被写反。
+
+已有调用 `python tools/session_ledger_check.py --root <项目> --start` 的客户端可收到固定读档提醒，提醒不回显三行正文。此操作不安装钩子，不保证宿主会在压缩时调用。收尾用 `--end` 检查交接和改动时间。
 
 ## 典型工作流场景
 
