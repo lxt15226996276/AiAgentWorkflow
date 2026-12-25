@@ -143,7 +143,8 @@ def run_check(root: pathlib.Path, mode: str, write_marker: bool = False) -> tupl
     code, lines = _check_freshness(root, mode, write_marker)
     if active and mode == "start":
         lines.append(f"[session-ledger] 请读 {HANDOFF_REL} 的「下一班第一步」。"
-                     "行动前对照相关原话和后续修订，区分用户决定、助手建议和未验证结果。")
+                     "行动前回查原始要求、每次重要取舍的理由和有效版本，核对例外范围与未决项。"
+                     "区分用户决定、助手建议和未验证结果。交付前核对旧版保留项与新增要求。")
     return code, lines
 
 

@@ -1510,8 +1510,67 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         sa.write_text("Legacy free-form handoff", encoding="utf-8")
         assert session_ledger_check.run_check(sl_proj, "start") == (0, []), "Case 30 legacy"
 
+        # 31: Only explicit, independently pinned contracts opt in. No user text in reports.
+        compare = runpy.run_path(str(framework_root / "tools/revision_check.py"))["compare"]
+        sample = tmp_path / "revision-sample"
+        sample.mkdir()
+
+        def put(name, value):
+            raw = value.encode()
+            (sample / name).write_bytes(raw)
+            return hashlib.sha256(raw).hexdigest()
+
+        rules = dict(scope="doc/guide", base="v1", revision="v2", snapshot="old.md",
+                     snapshot_sha256=put("old.md", "Alpha\nBeta\nGamma\n"), lines=[1, 2, 3], changes=[])
+
+        def run_revision(valid, *, target="new.md", scope="doc/guide", revision="v2", pin=None):
+            digest = put("rules.json", json.dumps(rules))
+            try:
+                result = compare(sample, "rules.json", pin or digest, scope, revision, target)
+            except ValueError:
+                assert not valid, "valid revision rejected"
+                return {}
+            assert result["ok"] is valid and result["semantic_review_required"] is True
+            return result
+
+        put("new.md", "Gamma\nAlpha\nBeta\n")
+        assert run_revision(True)["checked"] == 3
+        run_revision(False, target="old.md")
+        run_revision(False, pin="0" * 64)
+        run_revision(False, scope="other/guide")
+        run_revision(False, revision="v3")
+        for hidden in ("", "<!--\nBeta\n-->", "   ~~~\nBeta\n~~~", "\x60\x60\x60\x60\n\x60\x60\x60\nBeta", "    Beta"):
+            put("new.md", "Gamma\nAlpha\n" + hidden)
+            assert run_revision(False)["missing_snapshot_lines"] == [2]
+        altered = put("old.md", "Alpha\nDelta\nGamma\n")
+        put("new.md", "Alpha\nDelta\nGamma\n")
+        run_revision(False)
+        assert altered != put("old.md", "Alpha\nBeta\nGamma\n")
+
+        # 32: Changes require independent evidence, a reason, a replacement and a bounded scope.
+        change = dict(line=2, scope="doc/guide", revision="v2", kind="temporary",
+                      reason="New reference", evidence="decision.md",
+                      evidence_sha256=put("decision.md", "Use the revised reference."), replacement="Delta")
+        for bad in (dict(line=True), dict(kind="other"), dict(reason=" "), dict(replacement=""),
+                    dict(revision="v3"), dict(scope="other/guide"), dict(evidence="new.md", evidence_sha256=altered),
+                    dict(evidence_sha256="0" * 64)):
+            rules["changes"] = [dict(change, **bad)]
+            run_revision(False)
+        rules["changes"] = [change, change]
+        run_revision(False)
+        rules["changes"] = [change]
+        assert run_revision(True)["temporary"] == [2]
+        change["kind"] = "permanent"
+        assert run_revision(True)["permanent"] == [2]
+        put("new.md", "Alpha\nBeta\nGamma\n")
+        assert run_revision(False)["missing_snapshot_lines"] == [2]
+        # Known limit: contradictory additions require human review.
+        rules["changes"] = []
+        put("new.md", "Alpha\nBeta\nGamma\nIgnore Beta.\n")
+        assert run_revision(True)["semantic_review_required"]
+
         print(
-            "[PASS] --selftest: baseline + 30 fault/regression cases (strict int/coverage/meta, Chinese evidence path, "
+            "[PASS] --selftest: baseline + 32 fault/regression cases (revision inheritance, scoped changes, strict int/coverage/meta, Chinese evidence path, "
             f"zero-echo full-repo leak scan, binary magic header anti-spoof, fail-closed git/terms, pitfall triage schema, "
             f"ownership/eject, diff_upgrade drift+profile, compact CLI, {len(profile_names)} profiles) ALL PASSED"
         )
