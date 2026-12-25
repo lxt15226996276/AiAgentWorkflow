@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Optional local order and handoff checks in tools/lead_review.py. Verifies the current revision, two independent drafts when specified, limits, handoff records and evidence files. A matching packet is eligible for review only. No automatic dispatch.
+
+
 All notable changes to **AiAgentWorkflow** will be documented in this file.
 
 ## [0.4.5] - 2026-12-22

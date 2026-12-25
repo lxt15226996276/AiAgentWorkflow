@@ -960,6 +960,9 @@ def run_selftest(framework_root: pathlib.Path) -> int:
     if not __debug__:
         print("[FAIL] --selftest requires Python assertions enabled (do not run with -O)", file=sys.stderr)
         return 1
+    # Check the opt-in packet reviewer in isolation without changing legacy validation.
+    import runpy
+    runpy.run_path(str(framework_root / "tools/lead_review.py"))["selftest"]()
     fixture_src = framework_root / FIXTURE_REL
     if not fixture_src.exists():
         print(f"[FAIL] Missing {FIXTURE_REL}", file=sys.stderr)
