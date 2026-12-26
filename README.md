@@ -40,6 +40,8 @@
 | **内置机器门禁与反证测试** | `tools/verify_workflow.py` 检查必需文件、Markdown 断链、`AGENTS.md §x.y` 引用、权限回归、证据 JSON 与任务依赖图 DAG，自带故障注入自测 |
 | **会话防漏档检查器** | `tools/session_ledger_check.py` 检查交接结构与更新时间，提示接手者核对原意 |
 | **零填表方案防缩水检查器** | `tools/delta_heading_check.py` 自动比对改版前后章节标题、表格主键与有效字数差集，兼容标题润色改名与用户当轮亲口指定删减，模型静默漏章当场阻断 |
+| **双轴正交实质真身门禁** | `tools/substance_gate.py` 在布局/格式等形式门禁之外正交核验领域真身锚点（真实组件/API/源码符号）、禁用伪语法与空填表占位、拦截偷跳旧稿链接并校验关联实机工程产物，根治形式全绿却交付空壳（Goodhart 劫持） |
+| **多项目有状态总控控制环策略** | `tools/supervisor_policy.py` 封装控制面/数据面反自指隔离、服务闪断 `interrupted` 45 秒活性抢救、工作区指纹防空转停催锁与宿主物理内存分时槽位预算，自带确定性状态机 `--selftest` |
 | **按需可拔插现场 AI 机制导师包** | 姊妹独立插件包 [`kit-ai-mech-coach`](https://github.com/lxt15226996276/kit-ai-mech-coach)（`PackageKit` + Matt Pocock 双层技能思想，零母仓依赖、首跑自建个人认知图谱、一键跨端安装/无痕卸载） |
 | **自适应项目 Wiki 子框架** | `packages/wiki-framework/` 先探测项目真实规模（`skip` / `light` / `standard` / `full`），按需生成 Obsidian 双链知识库并审计源码行号 |
 

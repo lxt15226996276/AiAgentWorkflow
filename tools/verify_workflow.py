@@ -1569,10 +1569,24 @@ def run_selftest(framework_root: pathlib.Path) -> int:
         put("new.md", "Alpha\nBeta\nGamma\nIgnore Beta.\n")
         assert run_revision(True)["semantic_review_required"]
 
+        # 33–34. Orthogonal substance gate & stateful supervisor policy selftests (runs in GitHub Actions CI automatically)
+        sub_gate_res = subprocess.run(
+            [sys.executable, "-I", "-B", str(framework_root / "tools" / "substance_gate.py"), "--selftest"],
+            capture_output=True,
+            text=True,
+        )
+        assert sub_gate_res.returncode == 0, f"substance_gate selftest failed: {sub_gate_res.stderr or sub_gate_res.stdout}"
+        sup_pol_res = subprocess.run(
+            [sys.executable, "-I", "-B", str(framework_root / "tools" / "supervisor_policy.py"), "--selftest"],
+            capture_output=True,
+            text=True,
+        )
+        assert sup_pol_res.returncode == 0, f"supervisor_policy selftest failed: {sup_pol_res.stderr or sup_pol_res.stdout}"
+
         print(
-            "[PASS] --selftest: baseline + 32 fault/regression cases (revision inheritance, scoped changes, strict int/coverage/meta, Chinese evidence path, "
+            "[PASS] --selftest: baseline + 34 fault/regression cases (revision inheritance, scoped changes, strict int/coverage/meta, Chinese evidence path, "
             f"zero-echo full-repo leak scan, binary magic header anti-spoof, fail-closed git/terms, pitfall triage schema, "
-            f"ownership/eject, diff_upgrade drift+profile, compact CLI, {len(profile_names)} profiles) ALL PASSED"
+            f"ownership/eject, diff_upgrade drift+profile, compact CLI, substance_gate, supervisor_policy, {len(profile_names)} profiles) ALL PASSED"
         )
         return 0
 
